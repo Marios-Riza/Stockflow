@@ -19,6 +19,12 @@ public class GlobalExceptionHandler {
                 .body(new ApiError(404, ex.getMessage(), Map.of()));
     }
 
+    @ExceptionHandler(DuplicateSkuException.class)
+    public ResponseEntity<ApiError> handleDuplicateSku(DuplicateSkuException ex) {
+        return ResponseEntity.status(HttpStatus.CONFLICT)
+                .body(new ApiError(409, ex.getMessage(), Map.of("sku", "SKU already exists")));
+    }
+
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ResponseEntity<ApiError> handleValidation(MethodArgumentNotValidException ex) {
         Map<String, String> errors = new TreeMap<>();
