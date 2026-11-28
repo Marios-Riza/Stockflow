@@ -1,18 +1,20 @@
 package com.stockflow.service;
 
 import com.stockflow.model.Product;
-import java.math.BigDecimal;
+import com.stockflow.repository.ProductRepository;
 import java.util.List;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 
 @Service
 public class ProductService {
+    private final ProductRepository productRepository;
+
+    public ProductService(ProductRepository productRepository) {
+        this.productRepository = productRepository;
+    }
 
     public List<Product> getProducts() {
-        return List.of(
-            new Product(1L, "Laptop", new BigDecimal("899.99"), 15),
-            new Product(2L, "Mouse", new BigDecimal("25.00"), 40),
-            new Product(3L, "Monitor", new BigDecimal("199.99"), 10)
-        );
+        return productRepository.findAll(Sort.by("id"));
     }
 }
