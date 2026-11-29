@@ -5,6 +5,9 @@ import com.stockflow.model.Product;
 import com.stockflow.service.ProductService;
 import jakarta.validation.Valid;
 import java.net.URI;
+import java.math.BigDecimal;
+import com.stockflow.dto.ProductPage;
+import org.springframework.web.bind.annotation.RequestParam;
 import java.util.List;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -29,6 +32,20 @@ public class ProductController {
     @GetMapping
     public List<Product> getProducts() {
         return productService.getProducts();
+    }
+
+    @GetMapping("/search")
+    public ProductPage search(
+            @RequestParam(name = "q", required = false) String q,
+            @RequestParam(name = "categoryId", required = false) Long categoryId,
+            @RequestParam(name = "minPrice", required = false) BigDecimal minPrice,
+            @RequestParam(name = "maxPrice", required = false) BigDecimal maxPrice,
+            @RequestParam(name = "lowStock", required = false) Boolean lowStock,
+            @RequestParam(name = "page", defaultValue = "0") int page,
+            @RequestParam(name = "size", defaultValue = "10") int size,
+            @RequestParam(name = "sort", defaultValue = "id") String sort,
+            @RequestParam(name = "direction", defaultValue = "asc") String direction) {
+        return productService.search(q, categoryId, minPrice, maxPrice, lowStock, page, size, sort, direction);
     }
 
     @GetMapping("/{id}")

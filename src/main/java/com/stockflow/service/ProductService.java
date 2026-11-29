@@ -6,6 +6,14 @@ import com.stockflow.exception.DuplicateSkuException;
 import com.stockflow.model.Product;
 import com.stockflow.repository.ProductRepository;
 import java.util.List;
+import java.util.Set;
+import java.math.BigDecimal;
+import com.stockflow.dto.ProductPage;
+import com.stockflow.exception.InvalidSearchException;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.jpa.domain.Specification;
+import jakarta.persistence.criteria.Predicate;
+import java.util.ArrayList;
 import java.util.Locale;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Sort;
@@ -24,6 +32,44 @@ public class ProductService {
 
     public List<Product> getProducts() {
         return productRepository.findAll(Sort.by("id"));
+    }
+
+    @Transactional(readOnly = true)
+    public ProductPage search(String q, Long categoryId, BigDecimal minPrice, BigDecimal maxPrice,
+                              Boolean lowStock, int page, int size, String sort, String direction) {
+        if (page < 0 || size < 1 || size > 100)
+            throw new InvalidSearchException("Page must be nonnegative and size must be between 1 and 100");
+        if (!Set.of("id", "name", "sku", "price", "quantity", "createdAt", "updatedAt").contains(sort))
+            throw new InvalidSearchException("Unsupported sort field");
+        if (!"asc".equalsIgnoreCase(direction) && !"desc".equalsIgnoreCase(direction))
+            throw new InvalidSearchException("Direction must be asc or desc");
+        if ((categoryId != null && categoryId <= 0) ||
+                (minPrice != null && minPrice.signum() < 0) ||
+                (maxPrice != null && maxPrice.signum() < 0) ||
+                (minPrice != null && maxPrice != null && minPrice.compareTo(maxPrice) > 0))
+            throw new InvalidSearchException("Invalid category or price range");
+        Specification<Product> spec = (root, query, cb) -> {
+            List<Predicate> filters = new ArrayList<>();
+            if (q != null && !q.isBlank()) {
+                String term = "%" + q.trim().toLowerCase(Locale.ROOT)
+                        .replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%";
+                filters.add(cb.or(cb.like(cb.lower(root.get("name")), term, '!'),
+                        cb.like(cb.lower(root.get("sku")), term, '!')));
+            }
+            if (categoryId != null) filters.add(cb.equal(root.get("category").get("id"), categoryId));
+            if (minPrice != null) filters.add(cb.ge(root.<BigDecimal>get("price"), minPrice));
+            if (maxPrice != null) filters.add(cb.le(root.<BigDecimal>get("price"), maxPrice));
+            if (lowStock != null) {
+                Predicate low = cb.le(root.<Integer>get("quantity"), root.<Integer>get("lowStockThreshold"));
+                filters.add(lowStock ? low : cb.not(low));
+            }
+            return cb.and(filters.toArray(Predicate[]::new));
+        };
+        Sort ordering = Sort.by(Sort.Direction.fromString(direction), sort);
+        if (!"id".equals(sort)) ordering = ordering.and(Sort.by("id"));
+        var result = productRepository.findAll(spec, PageRequest.of(page, size, ordering));
+        return new ProductPage(result.getContent(), result.getNumber(), result.getSize(),
+                result.getTotalElements(), result.getTotalPages());
     }
 
     public Product getProduct(Long id) {

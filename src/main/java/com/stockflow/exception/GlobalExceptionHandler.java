@@ -13,6 +13,11 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
 @RestControllerAdvice
 public class GlobalExceptionHandler {
 
+    @ExceptionHandler(InvalidSearchException.class)
+    public ResponseEntity<ApiError> handleInvalidSearch(InvalidSearchException ex) {
+        return ResponseEntity.badRequest().body(new ApiError(400, ex.getMessage(), Map.of()));
+    }
+
     @ExceptionHandler(CategoryException.class)
     public ResponseEntity<ApiError> handleCategory(CategoryException ex) {
         return ResponseEntity.status(ex.getStatus())
