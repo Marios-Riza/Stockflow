@@ -15,9 +15,11 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class ProductService {
     private final ProductRepository productRepository;
+    private final CategoryService categoryService;
 
-    public ProductService(ProductRepository productRepository) {
+    public ProductService(ProductRepository productRepository, CategoryService categoryService) {
         this.productRepository = productRepository;
+        this.categoryService = categoryService;
     }
 
     public List<Product> getProducts() {
@@ -34,6 +36,7 @@ public class ProductService {
         Product product = new Product(null, normalizeSku(request.sku()), request.name().trim(),
                 request.price(), request.quantity());
         product.setDescription(request.description());
+        product.setCategory(request.categoryId() == null ? null : categoryService.getCategory(request.categoryId()));
         if (request.lowStockThreshold() != null) {
             product.setLowStockThreshold(request.lowStockThreshold());
         }
@@ -48,6 +51,7 @@ public class ProductService {
         product.setPrice(request.price());
         product.setQuantity(request.quantity());
         product.setDescription(request.description());
+        product.setCategory(request.categoryId() == null ? null : categoryService.getCategory(request.categoryId()));
         if (request.lowStockThreshold() != null) {
             product.setLowStockThreshold(request.lowStockThreshold());
         }
