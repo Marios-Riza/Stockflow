@@ -33,6 +33,7 @@ public class ProductService {
     public Product createProduct(ProductRequest request) {
         Product product = new Product(null, normalizeSku(request.sku()), request.name().trim(),
                 request.price(), request.quantity());
+        product.setDescription(request.description());
         return saveProduct(product);
     }
 
@@ -43,6 +44,7 @@ public class ProductService {
         product.setName(request.name().trim());
         product.setPrice(request.price());
         product.setQuantity(request.quantity());
+        product.setDescription(request.description());
         return saveProduct(product);
     }
 

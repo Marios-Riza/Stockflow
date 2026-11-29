@@ -13,6 +13,7 @@ public record ProductRequest(
                 message = "SKU must be 1-50 letters, digits, underscores or hyphens, starting with a letter or digit") String sku,
         @NotBlank @Size(max = 255) String name,
         @NotNull @PositiveOrZero @Digits(integer = 10, fraction = 2) BigDecimal price,
-        @NotNull @PositiveOrZero Integer quantity
+        @NotNull @PositiveOrZero Integer quantity,
+        @Size(max = 1000) String description
 ) {
 }
