@@ -37,6 +37,11 @@ public class SupplierService {
                 .orElseThrow(() -> new SupplierException(404, "Supplier not found: " + id));
     }
 
+    private Supplier getByIdForUpdate(Long id) {
+        return repository.findByIdForUpdate(id)
+                .orElseThrow(() -> new SupplierException(404, "Supplier not found: " + id));
+    }
+
     @Transactional
     public Supplier create(SupplierRequest request) {
         Supplier entity = new Supplier();
@@ -46,14 +51,14 @@ public class SupplierService {
 
     @Transactional
     public Supplier update(Long id, SupplierRequest request) {
-        Supplier entity = getById(id);
+        Supplier entity = getByIdForUpdate(id);
         apply(entity, request);
         return save(entity);
     }
 
     @Transactional
     public void deactivate(Long id) {
-        Supplier entity = getById(id);
+        Supplier entity = getByIdForUpdate(id);
         entity.setActive(false);
         repository.saveAndFlush(entity);
     }

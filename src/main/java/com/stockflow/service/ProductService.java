@@ -136,8 +136,9 @@ public class ProductService {
         } catch (DataIntegrityViolationException ex) {
             for (Throwable cause = ex; cause != null; cause = cause.getCause()) {
                 if (cause instanceof org.hibernate.exception.ConstraintViolationException violation
-                        && "fk_sales_order_items_product".equalsIgnoreCase(violation.getConstraintName())) {
-                    throw new com.stockflow.exception.SalesOrderException(409, "Product is referenced by sales orders");
+                        && ("fk_sales_order_items_product".equalsIgnoreCase(violation.getConstraintName())
+                        || "fk_purchase_order_items_product".equalsIgnoreCase(violation.getConstraintName()))) {
+                    throw new com.stockflow.exception.SalesOrderException(409, "Product is referenced by order history");
                 }
             }
             throw ex;
