@@ -36,12 +36,15 @@ public class StockMovement {
     @Column(name = "order_id", updatable = false)
     private Long orderId;
 
+    @Column(name = "actor_user_id", updatable = false)
+    private Long actorUserId;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
     protected StockMovement() {}
 
-    public StockMovement(Product product, StockMovementType type, int before, int after, Long orderId) {
+    public StockMovement(Product product, StockMovementType type, int before, int after, Long orderId, Long actorUserId) {
         this.productId = product.getId();
         this.productSku = product.getSku();
         this.productName = product.getName();
@@ -50,6 +53,7 @@ public class StockMovement {
         this.quantityAfter = after;
         this.quantityChange = after - before;
         this.orderId = orderId;
+        this.actorUserId = actorUserId;
         this.createdAt = Instant.now();
     }
 
@@ -62,5 +66,6 @@ public class StockMovement {
     public int getQuantityChange() { return quantityChange; }
     public int getQuantityAfter() { return quantityAfter; }
     public Long getOrderId() { return orderId; }
+    public Long getActorUserId() { return actorUserId; }
     public Instant getCreatedAt() { return createdAt; }
 }

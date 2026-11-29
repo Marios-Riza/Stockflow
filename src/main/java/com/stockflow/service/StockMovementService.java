@@ -27,7 +27,10 @@ public class StockMovementService {
     // A movement must be saved in the same transaction as the inventory change.
     @Transactional(propagation = Propagation.MANDATORY)
     public void record(Product product, StockMovementType type, int before, int after, Long orderId) {
-        repository.save(new StockMovement(product, type, before, after, orderId));
+        var authentication = org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
+        Long actorId = authentication != null && authentication.getPrincipal() instanceof org.springframework.security.oauth2.jwt.Jwt jwt
+                ? Long.valueOf(jwt.getSubject()) : null;
+        repository.save(new StockMovement(product, type, before, after, orderId, actorId));
     }
 
     @Transactional(readOnly = true)

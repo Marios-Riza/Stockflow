@@ -1,0 +1,87 @@
+param(
+    [string]$BaseUrl = "http://localhost:8080",
+    [string]$AdminEmail = "admin@stockflow.local"
+)
+$ErrorActionPreference = "Stop"
+$secure = Read-Host "Administrator password" -AsSecureString
+$adminPassword = [System.Net.NetworkCredential]::new("", $secure).Password
+function CallApi($method, $path, $body = $null, $token = $null) {
+    $params = @{ Uri = "$BaseUrl$path"; Method = $method; ErrorAction = "Stop" }
+    if ($null -ne $body) { $params.ContentType = "application/json"; $params.Body = ($body | ConvertTo-Json -Depth 8 -Compress) }
+    if ($token) { $params.Headers = @{ Authorization = "Bearer $token" } }
+    Invoke-RestMethod @params
+}
+function Assert($condition, $message) {
+    if (-not $condition) { throw "FAIL: $message" }
+    Write-Host "PASS: $message"
+}
+function ExpectStatus($expected, [scriptblock]$action, $message) {
+    try { $null = & $action }
+    catch {
+        $response = $_.Exception.Response
+        if ($null -eq $response) { throw }
+        if ([int]$response.StatusCode -ne $expected) { throw "FAIL: $message (expected $expected, got $([int]$response.StatusCode))" }
+        Write-Host "PASS: $message"
+        return
+    }
+    throw "FAIL: $message (expected HTTP $expected, request succeeded)"
+}
+function Login($email, $password) { CallApi POST "/api/auth/login" @{email=$email;password=$password} }
+$tag = [guid]::NewGuid().ToString("N").Substring(0,12)
+$pw = "Test-" + [guid]::NewGuid().ToString("N")
+$newPw = "Changed-" + [guid]::NewGuid().ToString("N")
+$emailA = "a-$tag@example.com"
+$emailB = "b-$tag@example.com"
+$managerEmail = "manager-$tag@example.com"
+
+$null = CallApi GET "/api/products"
+Write-Host "PASS: public product catalog"
+ExpectStatus 401 { CallApi GET "/api/customers" } "anonymous customer list blocked"
+$admin = Login $AdminEmail $adminPassword
+$adminPassword = $null
+Assert ($admin.account.role -eq "ADMIN") "administrator login"
+$manager = CallApi POST "/api/admin/managers" @{email=$managerEmail;password=$pw} $admin.accessToken
+$managerToken = (Login $managerEmail $pw).accessToken
+Assert ($manager.role -eq "MANAGER") "administrator creates manager"
+ExpectStatus 403 { CallApi GET "/api/admin/employees" $null $managerToken } "manager cannot administer employees"
+$a = CallApi POST "/api/auth/register" @{firstName="Test";lastName="A";email=$emailA;password=$pw}
+$b = CallApi POST "/api/auth/register" @{firstName="Test";lastName="B";email=$emailB;password=$pw}
+Assert ($a.role -eq "CUSTOMER" -and $a.customerId -gt 0) "registration creates customer profile"
+ExpectStatus 409 { CallApi POST "/api/auth/register" @{firstName="Test";lastName="A";email=$emailA;password=$pw} } "duplicate registration blocked"
+ExpectStatus 401 { Login $emailA "incorrect-password" } "incorrect password rejected"
+$tokenA = (Login $emailA $pw).accessToken
+$tokenB = (Login $emailB $pw).accessToken
+$profile = CallApi GET "/api/auth/me" $null $tokenA
+Assert ($profile.customer.id -eq $a.customerId) "own profile"
+ExpectStatus 403 { CallApi GET "/api/customers" $null $tokenA } "customer list protected"
+ExpectStatus 403 { CallApi GET "/api/stock-movements" $null $tokenA } "stock history protected"
+ExpectStatus 403 { CallApi POST "/api/admin/managers" @{email="forbidden-$tag@example.com";password=$pw} $tokenA } "customer cannot create managers"
+$productBody = @{sku="SEC-$tag";name="Security test product";price=10;quantity=3}
+ExpectStatus 403 { CallApi POST "/api/products" $productBody $tokenA } "customer cannot create products"
+$product = CallApi POST "/api/products" $productBody $managerToken
+Assert ($product.quantity -eq 3) "manager creates product"
+$order = CallApi POST "/api/orders" @{customerId=$a.customerId;items=@(@{productId=$product.id;quantity=1})} $tokenA
+Assert ($order.customerId -eq $a.customerId) "customer creates own order"
+ExpectStatus 403 { CallApi GET "/api/orders/$($order.id)" $null $tokenB } "another customer's order protected"
+ExpectStatus 403 { CallApi GET "/api/orders?customerId=$($a.customerId)" $null $tokenB } "another customer's order list protected"
+ExpectStatus 403 { CallApi POST "/api/orders" @{customerId=$a.customerId;items=@(@{productId=$product.id;quantity=1})} $tokenB } "customer impersonation blocked"
+ExpectStatus 403 { CallApi PATCH "/api/orders/$($order.id)/status" @{status="CONFIRMED"} $tokenA } "customer cannot confirm orders"
+ExpectStatus 403 { CallApi POST "/api/orders/$($order.id)/cancel" $null $tokenB } "another customer's cancellation blocked"
+$listB = CallApi GET "/api/orders" $null $tokenB
+Assert ($listB.totalElements -eq 0) "customer order list scoped to owner"
+$cancel = CallApi POST "/api/orders/$($order.id)/cancel" $null $tokenA
+Assert ($cancel.status -eq "CANCELLED") "customer cancels own order"
+$restored = CallApi GET "/api/products/$($product.id)"
+Assert ($restored.quantity -eq 3) "cancellation restores stock"
+$null = CallApi POST "/api/auth/logout" $null $tokenA
+ExpectStatus 401 { CallApi GET "/api/auth/me" $null $tokenA } "logout revokes token"
+$tokenA = (Login $emailA $pw).accessToken
+$secondToken = (Login $emailA $pw).accessToken
+$null = CallApi POST "/api/auth/change-password" @{currentPassword=$pw;newPassword=$newPw} $tokenA
+ExpectStatus 401 { CallApi GET "/api/auth/me" $null $tokenA } "password change revokes current token"
+ExpectStatus 401 { CallApi GET "/api/auth/me" $null $secondToken } "password change revokes other sessions"
+ExpectStatus 401 { Login $emailA $pw } "old password rejected"
+$null = Login $emailA $newPw
+$null = CallApi PATCH "/api/admin/managers/$($manager.id)/active" @{active=$false} $admin.accessToken
+ExpectStatus 401 { CallApi GET "/api/customers" $null $managerToken } "disabled manager token revoked"
+Write-Host "All security smoke checks passed. Fictional test records remain in the local database."

@@ -21,9 +21,11 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class CustomerService {
     private final CustomerRepository repository;
+    private final com.stockflow.repository.UserAccountRepository users;
 
-    public CustomerService(CustomerRepository repository) {
+    public CustomerService(CustomerRepository repository, com.stockflow.repository.UserAccountRepository users) {
         this.repository = repository;
+        this.users = users;
     }
 
     @Transactional(readOnly = true)
@@ -52,6 +54,9 @@ public class CustomerService {
     @Transactional
     public Customer update(Long id, CustomerRequest request) {
         Customer entity = getByIdForUpdate(id);
+        if (users.existsByCustomer_Id(id) && !entity.getEmail().equalsIgnoreCase(request.email().trim())) {
+            throw new CustomerException(409, "Cannot change the email of a linked customer account");
+        }
         apply(entity, request);
         return save(entity);
     }

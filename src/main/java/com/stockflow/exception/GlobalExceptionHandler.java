@@ -13,6 +13,11 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
 @RestControllerAdvice
 public class GlobalExceptionHandler {
 
+    @ExceptionHandler(AuthException.class)
+    public ResponseEntity<ApiError> handleAuth(AuthException ex) {
+        return ResponseEntity.status(ex.getStatus()).body(new ApiError(ex.getStatus(), ex.getMessage(), Map.of()));
+    }
+
     @ExceptionHandler(PurchaseOrderException.class)
     public ResponseEntity<ApiError> handlePurchaseOrder(PurchaseOrderException ex) {
         return ResponseEntity.status(ex.getStatus())
