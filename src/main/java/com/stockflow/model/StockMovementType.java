@@ -1,0 +1,6 @@
+package com.stockflow.model;
+
+public enum StockMovementType {
+    OPENING_BALANCE, INITIAL_STOCK, MANUAL_ADJUSTMENT,
+    SALE_RESERVED, SALE_CANCELLED, PURCHASE_RECEIVED, PRODUCT_DELETED
+}

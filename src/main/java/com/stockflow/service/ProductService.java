@@ -4,6 +4,7 @@ import com.stockflow.dto.ProductRequest;
 import com.stockflow.exception.ProductNotFoundException;
 import com.stockflow.exception.DuplicateSkuException;
 import com.stockflow.model.Product;
+import com.stockflow.model.StockMovementType;
 import com.stockflow.repository.ProductRepository;
 import java.util.List;
 import java.util.Set;
@@ -24,10 +25,13 @@ import org.springframework.transaction.annotation.Transactional;
 public class ProductService {
     private final ProductRepository productRepository;
     private final CategoryService categoryService;
+    private final StockMovementService stockMovements;
 
-    public ProductService(ProductRepository productRepository, CategoryService categoryService) {
+    public ProductService(ProductRepository productRepository, CategoryService categoryService,
+                          StockMovementService stockMovements) {
         this.productRepository = productRepository;
         this.categoryService = categoryService;
+        this.stockMovements = stockMovements;
     }
 
     public List<Product> getProducts() {
@@ -91,12 +95,15 @@ public class ProductService {
         if (request.lowStockThreshold() != null) {
             product.setLowStockThreshold(request.lowStockThreshold());
         }
-        return saveProduct(product);
+        Product saved = saveProduct(product);
+        stockMovements.record(saved, StockMovementType.INITIAL_STOCK, 0, saved.getQuantity(), null);
+        return saved;
     }
 
     @Transactional
     public Product updateProduct(Long id, ProductRequest request) {
         Product product = getProductForUpdate(id);
+        int previousQuantity = product.getQuantity();
         product.setSku(normalizeSku(request.sku()));
         product.setName(request.name().trim());
         product.setPrice(request.price());
@@ -106,7 +113,12 @@ public class ProductService {
         if (request.lowStockThreshold() != null) {
             product.setLowStockThreshold(request.lowStockThreshold());
         }
-        return saveProduct(product);
+        Product saved = saveProduct(product);
+        if (previousQuantity != saved.getQuantity()) {
+            stockMovements.record(saved, StockMovementType.MANUAL_ADJUSTMENT,
+                    previousQuantity, saved.getQuantity(), null);
+        }
+        return saved;
     }
 
     private String normalizeSku(String sku) {
@@ -133,6 +145,7 @@ public class ProductService {
         try {
             productRepository.delete(product);
             productRepository.flush();
+            stockMovements.record(product, StockMovementType.PRODUCT_DELETED, product.getQuantity(), 0, null);
         } catch (DataIntegrityViolationException ex) {
             for (Throwable cause = ex; cause != null; cause = cause.getCause()) {
                 if (cause instanceof org.hibernate.exception.ConstraintViolationException violation

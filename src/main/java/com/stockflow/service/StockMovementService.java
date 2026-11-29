@@ -1,0 +1,53 @@
+package com.stockflow.service;
+
+import com.stockflow.dto.PagedResponse;
+import com.stockflow.exception.InvalidSearchException;
+import com.stockflow.model.Product;
+import com.stockflow.model.StockMovement;
+import com.stockflow.model.StockMovementType;
+import com.stockflow.repository.StockMovementRepository;
+import jakarta.persistence.criteria.Predicate;
+import java.time.Instant;
+import java.util.ArrayList;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+public class StockMovementService {
+    private final StockMovementRepository repository;
+
+    public StockMovementService(StockMovementRepository repository) {
+        this.repository = repository;
+    }
+
+    // A movement must be saved in the same transaction as the inventory change.
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void record(Product product, StockMovementType type, int before, int after, Long orderId) {
+        repository.save(new StockMovement(product, type, before, after, orderId));
+    }
+
+    @Transactional(readOnly = true)
+    public PagedResponse<StockMovement> getAll(Long productId, StockMovementType type,
+                                               Long orderId, Instant from, Instant to, int page, int size) {
+        if (page < 0 || size < 1 || size > 100 || (productId != null && productId <= 0)
+                || (orderId != null && orderId <= 0) || (from != null && to != null && from.isAfter(to))) {
+            throw new InvalidSearchException("Invalid movement filters or pagination");
+        }
+        Specification<StockMovement> spec = (root, query, cb) -> {
+            var filters = new ArrayList<Predicate>();
+            if (productId != null) filters.add(cb.equal(root.get("productId"), productId));
+            if (type != null) filters.add(cb.equal(root.get("type"), type));
+            if (orderId != null) filters.add(cb.equal(root.get("orderId"), orderId));
+            if (from != null) filters.add(cb.greaterThanOrEqualTo(root.<Instant>get("createdAt"), from));
+            if (to != null) filters.add(cb.lessThanOrEqualTo(root.<Instant>get("createdAt"), to));
+            return cb.and(filters.toArray(Predicate[]::new));
+        };
+        var result = repository.findAll(spec, PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "id")));
+        return new PagedResponse<>(result.getContent(), result.getNumber(), result.getSize(),
+                result.getTotalElements(), result.getTotalPages());
+    }
+}

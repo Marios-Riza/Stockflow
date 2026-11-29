@@ -26,11 +26,14 @@ public class SalesOrderService {
     private final SalesOrderRepository orders;
     private final CustomerRepository customers;
     private final ProductRepository products;
+    private final StockMovementService stockMovements;
 
-    public SalesOrderService(SalesOrderRepository orders, CustomerRepository customers, ProductRepository products) {
+    public SalesOrderService(SalesOrderRepository orders, CustomerRepository customers, ProductRepository products,
+                             StockMovementService stockMovements) {
         this.orders = orders;
         this.customers = customers;
         this.products = products;
+        this.stockMovements = stockMovements;
     }
 
     @Transactional
@@ -50,6 +53,7 @@ public class SalesOrderService {
         }
 
         SalesOrder order = new SalesOrder(customer);
+        Map<Long, Product> affectedProducts = new TreeMap<>();
         for (var entry : quantities.entrySet()) {
             Product product = lockProduct(entry.getKey());
             int quantity = entry.getValue();
@@ -59,9 +63,16 @@ public class SalesOrderService {
             }
             order.addItem(product, quantity);
             product.setQuantity(product.getQuantity() - quantity);
+            affectedProducts.put(entry.getKey(), product);
         }
-        // Products are managed entities; Hibernate flushes their updates in this transaction.
-        return SalesOrderResponse.from(orders.saveAndFlush(order));
+        // Save first to obtain the order ID for the audit entries; everything shares one transaction.
+        SalesOrder saved = orders.saveAndFlush(order);
+        for (var entry : affectedProducts.entrySet()) {
+            Product product = entry.getValue();
+            stockMovements.record(product, StockMovementType.SALE_RESERVED,
+                    product.getQuantity() + quantities.get(entry.getKey()), product.getQuantity(), saved.getId());
+        }
+        return SalesOrderResponse.from(saved);
     }
 
     @Transactional(readOnly = true)
@@ -111,11 +122,14 @@ public class SalesOrderService {
             }
             for (var entry : quantities.entrySet()) {
                 Product product = lockProduct(entry.getKey());
+                int previousQuantity = product.getQuantity();
                 try {
-                    product.setQuantity(Math.addExact(product.getQuantity(), entry.getValue()));
+                    product.setQuantity(Math.addExact(previousQuantity, entry.getValue()));
                 } catch (ArithmeticException ex) {
                     throw new SalesOrderException(409, "Restoring stock would exceed the inventory limit for " + product.getSku());
                 }
+                stockMovements.record(product, StockMovementType.SALE_CANCELLED,
+                        previousQuantity, product.getQuantity(), order.getId());
             }
         }
         order.setStatus(next);

@@ -26,11 +26,14 @@ public class PurchaseOrderService {
     private final PurchaseOrderRepository orders;
     private final SupplierRepository suppliers;
     private final ProductRepository products;
+    private final StockMovementService stockMovements;
 
-    public PurchaseOrderService(PurchaseOrderRepository orders, SupplierRepository suppliers, ProductRepository products) {
+    public PurchaseOrderService(PurchaseOrderRepository orders, SupplierRepository suppliers, ProductRepository products,
+                             StockMovementService stockMovements) {
         this.orders = orders;
         this.suppliers = suppliers;
         this.products = products;
+        this.stockMovements = stockMovements;
     }
 
     @Transactional
@@ -105,11 +108,14 @@ public class PurchaseOrderService {
             }
             for (var entry : quantities.entrySet()) {
                 Product product = lockProduct(entry.getKey());
+                int previousQuantity = product.getQuantity();
                 try {
-                    product.setQuantity(Math.addExact(product.getQuantity(), entry.getValue()));
+                    product.setQuantity(Math.addExact(previousQuantity, entry.getValue()));
                 } catch (ArithmeticException ex) {
                     throw new PurchaseOrderException(409, "Receiving stock would exceed the inventory limit for " + product.getSku());
                 }
+                stockMovements.record(product, StockMovementType.PURCHASE_RECEIVED,
+                        previousQuantity, product.getQuantity(), order.getId());
             }
             order.markReceived();
         } else {
