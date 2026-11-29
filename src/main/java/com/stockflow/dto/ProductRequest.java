@@ -14,6 +14,7 @@ public record ProductRequest(
         @NotBlank @Size(max = 255) String name,
         @NotNull @PositiveOrZero @Digits(integer = 10, fraction = 2) BigDecimal price,
         @NotNull @PositiveOrZero Integer quantity,
-        @Size(max = 1000) String description
+        @Size(max = 1000) String description,
+        @PositiveOrZero Integer lowStockThreshold
 ) {
 }

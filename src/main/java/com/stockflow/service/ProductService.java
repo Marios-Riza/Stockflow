@@ -34,6 +34,9 @@ public class ProductService {
         Product product = new Product(null, normalizeSku(request.sku()), request.name().trim(),
                 request.price(), request.quantity());
         product.setDescription(request.description());
+        if (request.lowStockThreshold() != null) {
+            product.setLowStockThreshold(request.lowStockThreshold());
+        }
         return saveProduct(product);
     }
 
@@ -45,6 +48,9 @@ public class ProductService {
         product.setPrice(request.price());
         product.setQuantity(request.quantity());
         product.setDescription(request.description());
+        if (request.lowStockThreshold() != null) {
+            product.setLowStockThreshold(request.lowStockThreshold());
+        }
         return saveProduct(product);
     }
 

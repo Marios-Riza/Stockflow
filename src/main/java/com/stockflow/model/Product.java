@@ -1,6 +1,7 @@
 package com.stockflow.model;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import jakarta.persistence.*;
 
 @Entity
@@ -19,6 +20,23 @@ public class Product {
     private BigDecimal price;
     @Column(nullable = false)
     private int quantity;
+    @Column(name = "low_stock_threshold", nullable = false)
+    private int lowStockThreshold = 5;
+    @Column(name = "created_at", nullable = false, updatable = false)
+    private Instant createdAt;
+    @Column(name = "updated_at", nullable = false)
+    private Instant updatedAt;
+
+    @PrePersist
+    private void onCreate() {
+        createdAt = Instant.now();
+        updatedAt = createdAt;
+    }
+
+    @PreUpdate
+    private void onUpdate() {
+        updatedAt = Instant.now();
+    }
 
     public Product() {}
     public Product(Long id, String sku, String name, BigDecimal price, int quantity) {
@@ -38,6 +56,12 @@ public class Product {
     public void setDescription(String description) { this.description = description; }
     public BigDecimal getPrice() { return price; }
     public void setPrice(BigDecimal price) { this.price = price; }
+    public int getLowStockThreshold() { return lowStockThreshold; }
+    public void setLowStockThreshold(int lowStockThreshold) { this.lowStockThreshold = lowStockThreshold; }
+    @Transient
+    public boolean isLowStock() { return quantity <= lowStockThreshold; }
+    public Instant getCreatedAt() { return createdAt; }
+    public Instant getUpdatedAt() { return updatedAt; }
     public int getQuantity() { return quantity; }
     public void setQuantity(int quantity) { this.quantity = quantity; }
 }
