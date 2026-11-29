@@ -37,6 +37,11 @@ public class CustomerService {
                 .orElseThrow(() -> new CustomerException(404, "Customer not found: " + id));
     }
 
+    private Customer getByIdForUpdate(Long id) {
+        return repository.findByIdForUpdate(id)
+                .orElseThrow(() -> new CustomerException(404, "Customer not found: " + id));
+    }
+
     @Transactional
     public Customer create(CustomerRequest request) {
         Customer entity = new Customer();
@@ -46,14 +51,14 @@ public class CustomerService {
 
     @Transactional
     public Customer update(Long id, CustomerRequest request) {
-        Customer entity = getById(id);
+        Customer entity = getByIdForUpdate(id);
         apply(entity, request);
         return save(entity);
     }
 
     @Transactional
     public void deactivate(Long id) {
-        Customer entity = getById(id);
+        Customer entity = getByIdForUpdate(id);
         entity.setActive(false);
         repository.saveAndFlush(entity);
     }

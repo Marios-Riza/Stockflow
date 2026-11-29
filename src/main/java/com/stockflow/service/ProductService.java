@@ -77,6 +77,11 @@ public class ProductService {
                 .orElseThrow(() -> new ProductNotFoundException(id));
     }
 
+    private Product getProductForUpdate(Long id) {
+        return productRepository.findByIdForUpdate(id)
+                .orElseThrow(() -> new ProductNotFoundException(id));
+    }
+
     @Transactional
     public Product createProduct(ProductRequest request) {
         Product product = new Product(null, normalizeSku(request.sku()), request.name().trim(),
@@ -91,7 +96,7 @@ public class ProductService {
 
     @Transactional
     public Product updateProduct(Long id, ProductRequest request) {
-        Product product = getProduct(id);
+        Product product = getProductForUpdate(id);
         product.setSku(normalizeSku(request.sku()));
         product.setName(request.name().trim());
         product.setPrice(request.price());
@@ -124,7 +129,18 @@ public class ProductService {
 
     @Transactional
     public void deleteProduct(Long id) {
-        Product product = getProduct(id);
-        productRepository.delete(product);
+        Product product = getProductForUpdate(id);
+        try {
+            productRepository.delete(product);
+            productRepository.flush();
+        } catch (DataIntegrityViolationException ex) {
+            for (Throwable cause = ex; cause != null; cause = cause.getCause()) {
+                if (cause instanceof org.hibernate.exception.ConstraintViolationException violation
+                        && "fk_sales_order_items_product".equalsIgnoreCase(violation.getConstraintName())) {
+                    throw new com.stockflow.exception.SalesOrderException(409, "Product is referenced by sales orders");
+                }
+            }
+            throw ex;
+        }
     }
 }
