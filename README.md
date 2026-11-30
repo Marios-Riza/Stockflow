@@ -26,6 +26,10 @@ StockFlow is a portfolio application that models the end-to-end inventory lifecy
 
 Administrators can additionally create, activate and deactivate manager accounts. Managers cannot administer employees. All authorization is enforced by the API, not just by the navigation interface.
 
+## Application screenshots
+
+[Open the screenshot gallery](docs/screenshots/README.md) for the administrator dashboard, business reports, customer catalog and order details.
+
 ## Engineering highlights
 
 - **Transactional inventory:** sales reserve stock on creation; eligible cancellations restore it once. Purchase orders increase stock only when received. Related order, inventory and audit writes commit or roll back together.
