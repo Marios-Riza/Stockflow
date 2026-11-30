@@ -1,12 +1,21 @@
-# Screenshots
+# StockFlow in action
 
-Portfolio captures should contain fictional data only and exclude browser chrome, passwords, tokens and .env files.
+Real application screenshots captured from a disposable Docker instance with synthetic portfolio data. No personal customer data or credentials are displayed.
 
-The intended files are:
+## Inventory overview
 
-- `overview.png` — administrator inventory dashboard
-- `reports.png` — business reports
-- `catalog.png` — customer storefront
-- `order.png` — customer order detail
+![Inventory dashboard](overview.png)
 
-Once these files are committed, the root README can embed them with relative Markdown image paths. All screenshots should be from the actual running application, not mockups.
+## Business reporting
+
+![Business reports with order and inventory analytics](reports.png)
+
+## Customer storefront
+
+![Customer product catalog](catalog.png)
+
+## Customer order details
+
+![Customer order details](order.png)
+
+[Return to StockFlow README](../../README.md)
