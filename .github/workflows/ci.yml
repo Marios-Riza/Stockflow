@@ -100,6 +100,13 @@ jobs:
           curl -fsS http://localhost:8088/api/products | python3 -c 'import json,sys; assert isinstance(json.load(sys.stdin),list)'
           test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8088/api/reports/overview)" = 401
           test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:18080/v3/api-docs)" = 401
+      - name: Verify portfolio seed and safe rerun
+        run: |
+          docker compose exec -T db psql -X -v ON_ERROR_STOP=1 -U stockflow_user -d stockflow < scripts/seed-demo.sql
+          docker compose exec -T db psql -X -v ON_ERROR_STOP=1 -U stockflow_user -d stockflow < scripts/seed-demo.sql
+          count=$(docker compose exec -T db psql -X -At -U stockflow_user -d stockflow -c "SELECT count(*) FROM products WHERE sku LIKE 'DEMO-%'")
+          test "$count" = 40
+          curl -fsS http://localhost:8088/api/products | python3 -c 'import json,sys; assert len(json.load(sys.stdin)) == 40'
       - name: Show logs on failure
         if: failure()
         run: docker compose logs --no-color --tail=100
