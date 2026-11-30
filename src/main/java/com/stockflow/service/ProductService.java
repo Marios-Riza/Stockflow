@@ -35,12 +35,12 @@ public class ProductService {
     }
 
     public List<Product> getProducts() {
-        return productRepository.findAll(Sort.by("id"));
+        return productRepository.findByArchivedFalseOrderByIdAsc();
     }
 
     @Transactional(readOnly = true)
     public ProductPage search(String q, Long categoryId, BigDecimal minPrice, BigDecimal maxPrice,
-                              Boolean lowStock, int page, int size, String sort, String direction) {
+                              Boolean lowStock, Boolean archived, int page, int size, String sort, String direction) {
         if (page < 0 || size < 1 || size > 100)
             throw new InvalidSearchException("Page must be nonnegative and size must be between 1 and 100");
         if (!Set.of("id", "name", "sku", "price", "quantity", "createdAt", "updatedAt").contains(sort))
@@ -54,6 +54,7 @@ public class ProductService {
             throw new InvalidSearchException("Invalid category or price range");
         Specification<Product> spec = (root, query, cb) -> {
             List<Predicate> filters = new ArrayList<>();
+            if (archived != null) filters.add(cb.equal(root.get("archived"), archived));
             if (q != null && !q.isBlank()) {
                 String term = "%" + q.trim().toLowerCase(Locale.ROOT)
                         .replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%";
@@ -77,8 +78,15 @@ public class ProductService {
     }
 
     public Product getProduct(Long id) {
-        return productRepository.findById(id)
+        return productRepository.findById(id).filter(product -> !product.isArchived())
                 .orElseThrow(() -> new ProductNotFoundException(id));
+    }
+
+    @Transactional
+    public Product setArchived(Long id, boolean archived) {
+        Product product = getProductForUpdate(id);
+        product.setArchived(archived);
+        return saveProduct(product);
     }
 
     private Product getProductForUpdate(Long id) {

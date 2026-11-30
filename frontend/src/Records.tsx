@@ -8,7 +8,7 @@ export function isRecordPage(page: string): page is Kind {
 }
 interface Category { id: number; name: string }
 interface Row {
-  id: number; name?: string; sku?: string; price?: number; quantity?: number;
+  id: number; archived?: boolean; name?: string; sku?: string; price?: number; quantity?: number;
   description?: string | null; lowStock?: boolean; lowStockThreshold?: number; category?: Category | null;
   firstName?: string; lastName?: string; companyName?: string; contactPerson?: string | null;
   email?: string; phone?: string | null; address?: string | null; active?: boolean;
@@ -46,7 +46,7 @@ function title(kind: Kind, row: Row) {
 }
 function message(error: unknown) { return error instanceof Error ? error.message : 'Unexpected error' }
 function statusClass(row: Row, kind: Kind) {
-  return kind === 'Products' ? row.quantity === 0 ? 'status-danger' : row.lowStock ? 'status-warning' : '' : row.active ? '' : 'status-danger'
+  return kind === 'Products' ? row.archived ? 'status-archived' : row.quantity === 0 ? 'status-danger' : row.lowStock ? 'status-warning' : '' : row.active ? '' : 'status-danger'
 }
 
 export default function Records({kind,token,onUnauthorized}: {kind:Kind;token:string;onUnauthorized:()=>void}) {
@@ -57,6 +57,7 @@ export default function Records({kind,token,onUnauthorized}: {kind:Kind;token:st
   const [query,setQuery] = useState('')
   const [category,setCategory] = useState('')
   const [stock,setStock] = useState('')
+  const [archiveFilter,setArchiveFilter] = useState('false')
   const [min,setMin] = useState('')
   const [max,setMax] = useState('')
   const [active,setActive] = useState('')
@@ -90,13 +91,14 @@ export default function Records({kind,token,onUnauthorized}: {kind:Kind;token:st
           const params = new URLSearchParams({page:String(page),size:String(size),sort,direction})
           if (query.trim()) params.set('q',query.trim())
           if (products) {
+            if (archiveFilter) params.set('archived',archiveFilter)
             if (category) params.set('categoryId',category)
             if (stock) params.set('lowStock',stock)
             if (min) params.set('minPrice',min)
             if (max) params.set('maxPrice',max)
           }
           if (parties && active) params.set('active',active)
-          result = await api<Page>(config.endpoint+'/search?'+params,options)
+          result = await api<Page>(config.endpoint+(products?'/manage/search?':'/search?')+params,options)
         }
         if (controller.signal.aborted) return
         if (page > 0 && page >= result.totalPages) { setPage(Math.max(0,result.totalPages-1)); return }
@@ -108,7 +110,7 @@ export default function Records({kind,token,onUnauthorized}: {kind:Kind;token:st
       } finally { if (!controller.signal.aborted) setLoading(false) }
     },200)
     return () => { window.clearTimeout(timer); controller.abort() }
-  },[token,config,query,category,stock,min,max,active,sort,direction,page,version,products,parties,categoriesOnly,onUnauthorized])
+  },[token,config,query,category,stock,archiveFilter,min,max,active,sort,direction,page,version,products,parties,categoriesOnly,onUnauthorized])
 
   useEffect(() => {
     if (!products) return
@@ -149,11 +151,21 @@ export default function Records({kind,token,onUnauthorized}: {kind:Kind;token:st
     try {
       await api<void>(config.endpoint+'/'+row.id,{method:'DELETE',token})
       if (detail?.id === row.id) setDetail(null)
-      setNotice(action+'d '+config.singular+' successfully.'); setVersion(v=>v+1)
+      setNotice((parties?'Deactivated':'Deleted')+' '+config.singular+' successfully.'); setVersion(v=>v+1)
     } catch (err) { handleError(err) }
     finally { setBusy(false) }
   }
-  function reset() { setQuery('');setCategory('');setStock('');setMin('');setMax('');setActive('');setSort('id');setDirection('asc');setPage(0) }
+  async function toggleArchive(row: Row) {
+    if (busy) return
+    const archived = !row.archived
+    if (!window.confirm((archived?'Archive':'Restore')+' '+title(kind,row)+'? '+(archived?'It will be hidden from the catalog. Existing orders and stock are preserved.':'It will become available for new orders.'))) return
+    setBusy(true);setActionError('');setNotice('')
+    try {
+      await api<Row>('/products/'+row.id+'/archive',{method:'PATCH',body:{archived},token})
+      setDetail(null);setEditor(null);setNotice(archived?'Product archived. Use the Product visibility filter to find it.':'Product restored.');setVersion(v=>v+1)
+    } catch(err) {handleError(err)} finally {setBusy(false)}
+  }
+  function reset() { setArchiveFilter('false'); setQuery('');setCategory('');setStock('');setMin('');setMax('');setActive('');setSort('id');setDirection('asc');setPage(0) }
 
   return <div className="records">
     <div className="records-intro"><div><h2>{kind}</h2><p className="muted">{config.subtitle}</p></div><div className="record-actions"><button className="secondary" disabled={loading||busy} onClick={()=>setVersion(v=>v+1)}>Refresh</button><button className="primary" disabled={busy} onClick={()=>openEditor('new')}>+ Add {config.singular}</button></div></div>
@@ -164,7 +176,7 @@ export default function Records({kind,token,onUnauthorized}: {kind:Kind;token:st
     <section className="dashboard-panel">
       <div className="record-filters">
         <label className="search-field">Search<input type="search" value={query} maxLength={200} onChange={e=>change(setQuery,e.target.value)} placeholder={products?'Name or SKU':categoriesOnly?'Category name':'Name, email or phone'} /></label>
-        {products && <><label>Category<select value={category} onChange={e=>change(setCategory,e.target.value)}><option value="">All categories</option>{categories.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label><label>Stock<select value={stock} onChange={e=>change(setStock,e.target.value)}><option value="">All stock</option><option value="true">Low or out of stock</option><option value="false">Above threshold</option></select></label><label>Min price (€)<input type="number" min="0" step="0.01" value={min} onChange={e=>change(setMin,e.target.value)}/></label><label>Max price (€)<input type="number" min="0" step="0.01" value={max} onChange={e=>change(setMax,e.target.value)}/></label></>}
+        {products && <><label>Product visibility<select value={archiveFilter} onChange={e=>change(setArchiveFilter,e.target.value)}><option value="false">Active products</option><option value="true">Archived products</option><option value="">All products</option></select></label><label>Category<select value={category} onChange={e=>change(setCategory,e.target.value)}><option value="">All categories</option>{categories.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label><label>Stock<select value={stock} onChange={e=>change(setStock,e.target.value)}><option value="">All stock</option><option value="true">Low or out of stock</option><option value="false">Above threshold</option></select></label><label>Min price (€)<input type="number" min="0" step="0.01" value={min} onChange={e=>change(setMin,e.target.value)}/></label><label>Max price (€)<input type="number" min="0" step="0.01" value={max} onChange={e=>change(setMax,e.target.value)}/></label></>}
         {parties && <label>Status<select value={active} onChange={e=>change(setActive,e.target.value)}><option value="">All statuses</option><option value="true">Active</option><option value="false">Inactive</option></select></label>}
         <label>Sort by<select value={sort} onChange={e=>change(setSort,e.target.value)}>{config.sorts.map(([value,label])=><option key={value} value={value}>{label}</option>)}</select></label>
         <label>Direction<select value={direction} onChange={e=>change(setDirection,e.target.value)}><option value="asc">Ascending</option><option value="desc">Descending</option></select></label>
@@ -176,8 +188,8 @@ export default function Records({kind,token,onUnauthorized}: {kind:Kind;token:st
           {data.content.map(row=><tr key={row.id}><td><button className="link record-name" onClick={()=>{setDetail(row);setEditor(null);setActionError('')}}>{title(kind,row)}</button><small className="record-id">#{row.id}{kind==='Suppliers'&&row.contactPerson?' · '+row.contactPerson:''}</small></td>
           {products&&<><td>{row.sku}</td><td>{row.category?.name??'Uncategorized'}</td><td className="numeric">{currency.format(row.price??0)}</td><td className="numeric">{row.quantity}</td></>}
           {parties&&<><td>{row.email}</td><td>{row.phone??'—'}</td></>}
-          {!categoriesOnly&&<td><span className={'status-tag '+statusClass(row,kind)}>{products?row.quantity===0?'Out of stock':row.lowStock?'Low stock':'In stock':row.active?'Active':'Inactive'}</span></td>}
-          <td><div className="record-actions"><button className="secondary compact" disabled={busy} onClick={()=>openEditor(row)}>Edit</button>{(!parties||row.active)&&<button className="danger-button compact" disabled={busy} onClick={()=>void remove(row)}>{parties?'Deactivate':'Delete'}</button>}</div></td></tr>)}
+          {!categoriesOnly&&<td><span className={'status-tag '+statusClass(row,kind)}>{products?row.archived?'Archived':row.quantity===0?'Out of stock':row.lowStock?'Low stock':'In stock':row.active?'Active':'Inactive'}</span></td>}
+          <td><div className="record-actions"><button className="secondary compact" disabled={busy} onClick={()=>openEditor(row)}>Edit</button>{products&&<button className="secondary compact" disabled={busy} onClick={()=>void toggleArchive(row)}>{row.archived?'Restore':'Archive'}</button>}{(!parties||row.active)&&<button className="danger-button compact" disabled={busy} onClick={()=>void remove(row)}>{parties?'Deactivate':'Delete'}</button>}</div></td></tr>)}
         </tbody></table></div>}
         <div className="pagination"><span className="muted">{data.totalElements===0?'0 records':(page*size+1)+'–'+Math.min((page+1)*size,data.totalElements)+' of '+data.totalElements+' records'}</span><div className="record-actions"><button className="secondary compact" disabled={page===0||loading} onClick={()=>setPage(p=>p-1)}>Previous</button><span>Page {page+1} of {Math.max(1,data.totalPages)}</span><button className="secondary compact" disabled={page+1>=data.totalPages||loading} onClick={()=>setPage(p=>p+1)}>Next</button></div></div>
       </>}

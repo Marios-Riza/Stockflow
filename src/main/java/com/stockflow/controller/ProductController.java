@@ -4,6 +4,8 @@ import com.stockflow.dto.ProductRequest;
 import com.stockflow.model.Product;
 import com.stockflow.service.ProductService;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotNull;
+import org.springframework.web.bind.annotation.PatchMapping;
 import java.net.URI;
 import java.math.BigDecimal;
 import com.stockflow.dto.ProductPage;
@@ -45,7 +47,29 @@ public class ProductController {
             @RequestParam(name = "size", defaultValue = "10") int size,
             @RequestParam(name = "sort", defaultValue = "id") String sort,
             @RequestParam(name = "direction", defaultValue = "asc") String direction) {
-        return productService.search(q, categoryId, minPrice, maxPrice, lowStock, page, size, sort, direction);
+        return productService.search(q, categoryId, minPrice, maxPrice, lowStock, false, page, size, sort, direction);
+    }
+
+    @GetMapping("/manage/search")
+    public ProductPage manageSearch(
+            @RequestParam(name = "q", required = false) String q,
+            @RequestParam(name = "categoryId", required = false) Long categoryId,
+            @RequestParam(name = "minPrice", required = false) BigDecimal minPrice,
+            @RequestParam(name = "maxPrice", required = false) BigDecimal maxPrice,
+            @RequestParam(name = "lowStock", required = false) Boolean lowStock,
+            @RequestParam(name = "archived", required = false) Boolean archived,
+            @RequestParam(name = "page", defaultValue = "0") int page,
+            @RequestParam(name = "size", defaultValue = "10") int size,
+            @RequestParam(name = "sort", defaultValue = "id") String sort,
+            @RequestParam(name = "direction", defaultValue = "asc") String direction) {
+        return productService.search(q, categoryId, minPrice, maxPrice, lowStock, archived, page, size, sort, direction);
+    }
+
+    public record ArchiveRequest(@NotNull Boolean archived) {}
+
+    @PatchMapping("/{id}/archive")
+    public Product archive(@PathVariable("id") Long id, @Valid @RequestBody ArchiveRequest request) {
+        return productService.setArchived(id, request.archived());
     }
 
     @GetMapping("/{id}")

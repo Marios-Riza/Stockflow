@@ -56,6 +56,9 @@ public class SalesOrderService {
         Map<Long, Product> affectedProducts = new TreeMap<>();
         for (var entry : quantities.entrySet()) {
             Product product = lockProduct(entry.getKey());
+            if (product.isArchived()) {
+                throw new SalesOrderException(409, "Product is archived: " + product.getSku());
+            }
             int quantity = entry.getValue();
             if (product.getQuantity() < quantity) {
                 throw new SalesOrderException(409, "Insufficient stock for " + product.getSku()

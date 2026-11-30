@@ -63,8 +63,8 @@ export default function Dashboard({ token, onUnauthorized }: { token: string; on
     {!data ? <section className="panel"><p role="status">{loading ? 'Loading live business data…' : 'No dashboard data available. Use Refresh data to retry.'}</p></section> : <>
       <div className="dashboard-updated">Last loaded {date.format(data.updated)} · Live API data</div>
       <div className="metrics-grid">
-        <Metric label="Products" value={count.format(products.length)} detail={count.format(units) + ' available units'} />
-        <Metric label="Available stock value" value={money.format(retailValue)} detail="At current selling prices, not cost" />
+        <Metric label="Active products" value={count.format(products.length)} detail={count.format(units) + ' available units'} />
+        <Metric label="Active stock value" value={money.format(retailValue)} detail="At current selling prices, not cost" />
         <Metric label="Low stock" value={count.format(low.length)} detail={products.filter(p => p.quantity === 0).length + ' out of stock'} alert={low.length > 0} />
         <Metric label="Pending sales" value={count.format(data.pendingSales)} detail={count.format(data.sales.totalElements) + ' sales orders total'} />
         <Metric label="Active customers" value={count.format(data.customers.filter(c => c.active).length)} detail={count.format(data.customers.length) + ' customer records'} />

@@ -55,6 +55,9 @@ public class PurchaseOrderService {
         PurchaseOrder order = new PurchaseOrder(supplier);
         for (var entry : items.entrySet()) {
             Product product = lockProduct(entry.getKey());
+            if (product.isArchived()) {
+                throw new PurchaseOrderException(409, "Product is archived: " + product.getSku());
+            }
             PurchaseOrderRequest.Item item = entry.getValue();
             order.addItem(product, item.quantity(), item.unitCost().setScale(2));
         }

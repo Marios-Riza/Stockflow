@@ -74,6 +74,19 @@ Assert ($cancel.status -eq "CANCELLED") "customer cancels own order"
 $restored = CallApi GET "/api/products/$($product.id)"
 Assert ($restored.quantity -eq 3) "cancellation restores stock"
 ExpectStatus 409 { CallApi DELETE "/api/products/$($product.id)" $null $managerToken } "product with cancelled order history cannot be deleted"
+ExpectStatus 403 { CallApi PATCH "/api/products/$($product.id)/archive" @{archived=$true} $tokenA } "customer cannot archive products"
+$archived = CallApi PATCH "/api/products/$($product.id)/archive" @{archived=$true} $managerToken
+Assert ($archived.archived -eq $true -and $archived.quantity -eq 3) "archive preserves stock"
+ExpectStatus 404 { CallApi GET "/api/products/$($product.id)" } "archived product hidden from public detail"
+$catalog = CallApi GET "/api/products/search?q=$($product.sku)"
+Assert ($catalog.totalElements -eq 0) "archived product hidden from catalog search"
+ExpectStatus 403 { CallApi GET "/api/products/manage/search?archived=true" $null $tokenA } "archive management staff only"
+$archiveList = CallApi GET "/api/products/manage/search?archived=true&q=$($product.sku)" $null $managerToken
+Assert ($archiveList.totalElements -eq 1) "staff can find archived product"
+ExpectStatus 409 { CallApi POST "/api/orders" @{customerId=$a.customerId;items=@(@{productId=$product.id;quantity=1})} $tokenA } "archived product cannot be ordered"
+$restoredProduct = CallApi PATCH "/api/products/$($product.id)/archive" @{archived=$false} $managerToken
+Assert ($restoredProduct.archived -eq $false -and $restoredProduct.quantity -eq 3) "restore preserves stock"
+
 $unused = CallApi POST "/api/products" @{sku="DEL-$tag";name="Deletion test product";price=1;quantity=1} $managerToken
 $null = CallApi DELETE "/api/products/$($unused.id)" $null $managerToken
 ExpectStatus 404 { CallApi GET "/api/products/$($unused.id)" } "unused product can be deleted"
