@@ -26,6 +26,7 @@ export default function App() {
   const setSession = useCallback((value: Session | null) => { storeSession(value); setSessionState(value) }, [])
   const [mode, setMode] = useState<'login' | 'register'>('login')
   const [notice, setNotice] = useState('')
+  useEffect(() => { if (!session) document.title = 'Sign in | StockFlow' }, [session])
   useEffect(() => {
     if (!session) return
     const timeout = window.setTimeout(() => {
@@ -102,6 +103,7 @@ function Workspace({ session, logout, expire }: { session: Session; logout: () =
   const [busy, setBusy] = useState(false)
   const [page, setPage] = useState(()=>pageFromHash(session.account.role))
   const [menuOpen,setMenuOpen]=useState(false)
+  const [cartJump,setCartJump]=useState(0)
   const [cart, setCart] = useState<Record<number, number>>(()=>loadCart(session.account.id))
   useEffect(()=>{ if(session.account.role==='CUSTOMER') saveCart(session.account.id,cart) },[session.account.id,session.account.role,cart])
   const [retry, setRetry] = useState(0)
@@ -110,7 +112,12 @@ function Workspace({ session, logout, expire }: { session: Session; logout: () =
   const groups = groupsFor(account.role)
   const cartCount=Object.values(cart).reduce((sum,n)=>sum+n,0)
   useEffect(()=>{
-    const update=()=>{setPage(pageFromHash(account.role));setMenuOpen(false)}
+    const update=()=>{
+      const next=pageFromHash(account.role)
+      const canonical='#'+slug(next)
+      if(window.location.hash!==canonical)window.history.replaceState(null,'',canonical)
+      setPage(next);setMenuOpen(false)
+    }
     window.addEventListener('hashchange',update)
     update()
     return()=>window.removeEventListener('hashchange',update)
@@ -123,7 +130,17 @@ function Workspace({ session, logout, expire }: { session: Session; logout: () =
   }
   useEffect(()=>{
     document.title=page+' | StockFlow'
+    window.scrollTo({top:0,behavior:'instant'})
   },[page])
+  useEffect(()=>{
+    if(page!=='Catalog'||cartJump===0)return
+    const frame=window.requestAnimationFrame(()=>{
+      const cartPanel=document.getElementById('shopping-cart')
+      if(cartPanel){cartPanel.focus({preventScroll:true});cartPanel.scrollIntoView({block:'start',behavior:'instant'})}
+      setCartJump(0)
+    })
+    return()=>window.cancelAnimationFrame(frame)
+  },[page,cartJump])
   useEffect(() => {
     const controller = new AbortController()
     setError('')
@@ -144,7 +161,7 @@ function Workspace({ session, logout, expire }: { session: Session; logout: () =
       <div className={'sidebar-body'+(menuOpen?' mobile-open':'')} id="workspace-nav"><div className="role-label">{roles[account.role]}</div><nav aria-label="Workspace navigation">{groups.map(group=><div className="nav-group" key={group.label}><span className="nav-group-label">{group.label}</span>{group.items.map(item=><a key={item.label} href={'#'+slug(item.label)} aria-current={page===item.label?'page':undefined} className={page===item.label?'nav-active':''} onClick={e=>{if(e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)return;e.preventDefault();navigate(item.label)}}><Icon name={item.icon}/><span>{item.label}</span>{customer&&item.label==='Catalog'&&cartCount>0&&<span className="nav-count">{cartCount}</span>}</a>)}</div>)}</nav>
       <div className="sidebar-account"><span className="account-avatar">{(me.customer?.firstName??account.email).slice(0,1).toUpperCase()}</span><div><strong>{me.customer?me.customer.firstName+' '+me.customer.lastName:roles[account.role]}</strong><small>{account.email}</small></div></div></div>
     </aside>
-    <main className="content" id="workspace-main" tabIndex={-1}><header className="topbar"><div><span className="eyebrow muted">{customer?'STOCKFLOW STORE':'MANAGEMENT WORKSPACE'}</span><h1>{page}</h1></div><div className="topbar-actions">{customer&&<button className="secondary icon-button" onClick={()=>navigate('Catalog')}><Icon name="cart"/> Cart ({cartCount})</button>}<button className="secondary icon-button" disabled={busy} onClick={async () => { setBusy(true); await logout(); setBusy(false) }}><Icon name="logout"/> Sign out</button></div></header>
+    <main className="content" id="workspace-main" tabIndex={-1}><header className="topbar"><div><span className="eyebrow muted">{customer?'STOCKFLOW STORE':'MANAGEMENT WORKSPACE'}</span><h1>{page}</h1></div><div className="topbar-actions">{customer&&<button className="secondary icon-button" onClick={()=>{navigate('Catalog');setCartJump(v=>v+1)}}><Icon name="cart"/> Cart ({cartCount})</button>}<button className="secondary icon-button" disabled={busy} onClick={async () => { setBusy(true); await logout(); setBusy(false) }}><Icon name="logout"/> Sign out</button></div></header>
       {error && <p className="error" role="alert">{error}</p>}
       {page === 'Overview' && !customer ? <Dashboard token={session.accessToken} onUnauthorized={expire} navigate={navigate} /> : !customer && isRecordPage(page) ? <Records key={page} kind={page} token={session.accessToken} onUnauthorized={expire} /> : !customer && (page === 'Sales orders' || page === 'Purchase orders') ? <Orders key={page} purchase={page === 'Purchase orders'} token={session.accessToken} onUnauthorized={expire} /> : !customer && page === 'Reports' ? <Reports token={session.accessToken} onUnauthorized={expire} /> : !customer && page === 'Stock movements' ? <StockMovements token={session.accessToken} onUnauthorized={expire} /> : customer && page === 'Catalog' && account.customerId != null ? <Catalog token={session.accessToken} customerId={account.customerId} cart={cart} setCart={setCart} onUnauthorized={expire} onOrders={()=>navigate('My orders')} /> : customer && page === 'My orders' ? <MyOrders token={session.accessToken} onUnauthorized={expire} /> : page === 'My profile' ? <ProfilePage me={me} token={session.accessToken} onUpdated={setMe} onUnauthorized={expire} onPasswordChanged={()=>{expire()}} /> : page === 'Employees' && account.role === 'ADMIN' ? <Employees token={session.accessToken} onUnauthorized={expire} /> : <section className="panel"><h2>Page unavailable</h2></section>}
     </main>
