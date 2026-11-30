@@ -62,6 +62,9 @@ $product = CallApi POST "/api/products" $productBody $managerToken
 Assert ($product.quantity -eq 3) "manager creates product"
 $order = CallApi POST "/api/orders" @{customerId=$a.customerId;items=@(@{productId=$product.id;quantity=1})} $tokenA
 Assert ($order.customerId -eq $a.customerId) "customer creates own order"
+$movement = CallApi GET "/api/stock-movements?productId=$($product.id)&type=SALE_RESERVED&orderId=$($order.id)" $null $managerToken
+Assert ($movement.totalElements -eq 1 -and $movement.content[0].actor.id -eq $a.id -and $movement.content[0].actor.email -eq $emailA -and $movement.content[0].actor.role -eq "CUSTOMER") "stock movement resolves customer actor"
+ExpectStatus 403 { CallApi GET "/api/stock-movements" $null $tokenA } "actor details restricted to staff"
 ExpectStatus 403 { CallApi GET "/api/orders/$($order.id)" $null $tokenB } "another customer's order protected"
 ExpectStatus 403 { CallApi GET "/api/orders?customerId=$($a.customerId)" $null $tokenB } "another customer's order list protected"
 ExpectStatus 403 { CallApi POST "/api/orders" @{customerId=$a.customerId;items=@(@{productId=$product.id;quantity=1})} $tokenB } "customer impersonation blocked"

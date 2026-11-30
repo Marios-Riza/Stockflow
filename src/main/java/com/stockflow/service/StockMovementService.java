@@ -19,9 +19,11 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class StockMovementService {
     private final StockMovementRepository repository;
+    private final com.stockflow.repository.UserAccountRepository users;
 
-    public StockMovementService(StockMovementRepository repository) {
+    public StockMovementService(StockMovementRepository repository, com.stockflow.repository.UserAccountRepository users) {
         this.repository = repository;
+        this.users = users;
     }
 
     // A movement must be saved in the same transaction as the inventory change.
@@ -34,7 +36,7 @@ public class StockMovementService {
     }
 
     @Transactional(readOnly = true)
-    public PagedResponse<StockMovement> getAll(Long productId, StockMovementType type,
+    public PagedResponse<com.stockflow.dto.StockMovementResponse> getAll(Long productId, StockMovementType type,
                                                Long orderId, Instant from, Instant to, int page, int size) {
         if (page < 0 || size < 1 || size > 100 || (productId != null && productId <= 0)
                 || (orderId != null && orderId <= 0) || (from != null && to != null && from.isAfter(to))) {
@@ -50,7 +52,15 @@ public class StockMovementService {
             return cb.and(filters.toArray(Predicate[]::new));
         };
         var result = repository.findAll(spec, PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "id")));
-        return new PagedResponse<>(result.getContent(), result.getNumber(), result.getSize(),
+        var ids = result.getContent().stream().map(StockMovement::getActorUserId).filter(java.util.Objects::nonNull).distinct().toList();
+        var actors = new java.util.HashMap<Long, com.stockflow.dto.StockMovementResponse.Actor>();
+        for (var user : users.findAllById(ids)) {
+            var customer = user.getCustomer();
+            String name = customer == null ? null : customer.getFirstName() + " " + customer.getLastName();
+            actors.put(user.getId(), new com.stockflow.dto.StockMovementResponse.Actor(user.getId(), name, user.getEmail(), user.getRole()));
+        }
+        var content = result.getContent().stream().map(m -> com.stockflow.dto.StockMovementResponse.from(m, actors.get(m.getActorUserId()))).toList();
+        return new PagedResponse<>(content, result.getNumber(), result.getSize(),
                 result.getTotalElements(), result.getTotalPages());
     }
 }

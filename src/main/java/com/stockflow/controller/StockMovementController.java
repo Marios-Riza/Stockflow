@@ -16,7 +16,7 @@ public class StockMovementController {
     public StockMovementController(StockMovementService service) { this.service = service; }
 
     @GetMapping
-    public PagedResponse<StockMovement> getAll(
+    public PagedResponse<com.stockflow.dto.StockMovementResponse> getAll(
             @RequestParam(name = "productId", required = false) Long productId,
             @RequestParam(name = "type", required = false) StockMovementType type,
             @RequestParam(name = "orderId", required = false) Long orderId,
