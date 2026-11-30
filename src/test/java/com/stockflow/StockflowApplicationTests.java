@@ -44,6 +44,7 @@ class StockflowApplicationTests {
         registry.add("spring.flyway.password", () -> password);
         registry.add("spring.flyway.clean-disabled", () -> true);
         registry.add("spring.jpa.hibernate.ddl-auto", () -> "validate");
+        registry.add("stockflow.docs.enabled", () -> true);
         // Test-only credentials; never use these for a deployed application.
         registry.add("stockflow.jwt.secret", () -> java.util.Base64.getEncoder().encodeToString(new byte[32]));
         registry.add("stockflow.admin.email", () -> "integration-admin@example.test");
@@ -82,6 +83,25 @@ class StockflowApplicationTests {
                 .timeout(java.time.Duration.ofSeconds(10)).GET();
         if (token != null) request.header("Authorization", "Bearer " + token);
         return HttpClient.newHttpClient().send(request.build(), HttpResponse.BodyHandlers.discarding()).statusCode();
+    }
+
+    @Test
+    void openApiDescribesEndpointsAndBearerSecurity() throws Exception {
+        var request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/v3/api-docs"))
+                .timeout(java.time.Duration.ofSeconds(15)).GET().build();
+        var result = HttpClient.newHttpClient().send(request, HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, result.statusCode());
+        var document = new tools.jackson.databind.ObjectMapper().readTree(result.body());
+        assertEquals("StockFlow API", document.path("info").path("title").asText());
+        assertEquals("bearer", document.path("components").path("securitySchemes").path("bearerAuth").path("scheme").asText());
+        assertTrue(document.path("paths").path("/api/orders").path("post").path("security").get(0).has("bearerAuth"));
+        assertTrue(document.path("paths").path("/api/products").path("get").path("security").isMissingNode()
+                || document.path("paths").path("/api/products").path("get").path("security").isEmpty());
+        assertTrue(document.path("paths").path("/api/products").path("post").path("responses").has("201"));
+        assertTrue(document.path("paths").path("/api/products/{id}/image").path("post").path("requestBody").path("content").has("multipart/form-data"));
+        assertFalse(document.path("paths").has("/api/hello"));
+        assertEquals(200, httpStatus("/swagger-ui/index.html", null));
+        assertEquals(401, httpStatus("/api/reports/overview", null));
     }
 
     @Test

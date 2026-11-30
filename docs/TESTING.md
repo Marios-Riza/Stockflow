@@ -6,7 +6,7 @@ From the repository root in PowerShell:
 
     .\mvnw.cmd test
 
-The 16 unit tests cover product stock thresholds, order snapshots, reservations, cancellations, idempotency, purchase receipt, status transitions, stale edits, deletion restrictions and authentication throttling. The seven database integration tests are skipped unless explicitly enabled.
+The 16 unit tests cover product stock thresholds, order snapshots, reservations, cancellations, idempotency, purchase receipt, status transitions, stale edits, deletion restrictions and authentication throttling. The eight database integration tests are skipped unless explicitly enabled.
 
 ## PostgreSQL integration tests (opt-in)
 
@@ -34,3 +34,5 @@ This requires the running backend on port 8080 and your web administrator passwo
 ## Results
 
 Maven Surefire writes test results to target/surefire-reports. A successful build alone does not mean the integration tests ran: inspect the skipped count. Do not claim all tests passed until they execute. Browser UI testing remains manual for now.
+
+The eighth integration test verifies the generated OpenAPI JSON, bearer scheme, public versus protected routes, upload media type and Swagger UI availability. The integration context explicitly enables documentation; ordinary deployments disable it by default.

@@ -60,7 +60,7 @@ public class SecurityConfig {
     }
 
     @Bean
-    SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
+    SecurityFilterChain securityFilterChain(HttpSecurity http, @Value("${stockflow.docs.enabled:false}") boolean docsEnabled) throws Exception {
         JwtAuthenticationConverter converter = new JwtAuthenticationConverter();
         converter.setJwtGrantedAuthoritiesConverter(jwt ->
                 List.of(new SimpleGrantedAuthority("ROLE_" + jwt.getClaimAsString("role"))));
@@ -71,8 +71,10 @@ public class SecurityConfig {
                 .formLogin(AbstractHttpConfigurer::disable)
                 .logout(AbstractHttpConfigurer::disable)
                 .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-                .authorizeHttpRequests(a -> a
-                        .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
+                .authorizeHttpRequests(a -> {
+                    if (docsEnabled) a.requestMatchers(HttpMethod.GET, "/v3/api-docs", "/v3/api-docs/**",
+                            "/v3/api-docs.yaml", "/swagger-ui.html", "/swagger-ui/**").permitAll();
+                    a.dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/auth/register", "/api/auth/login").permitAll()
                         .requestMatchers("/api/products/manage", "/api/products/manage/**").hasAnyRole("ADMIN", "MANAGER")
                         .requestMatchers(HttpMethod.GET, "/api/products", "/api/products/**",
@@ -86,7 +88,8 @@ public class SecurityConfig {
                                 "/api/categories", "/api/categories/**", "/api/customers", "/api/customers/**",
                                 "/api/suppliers", "/api/suppliers/**", "/api/purchase-orders", "/api/purchase-orders/**",
                                 "/api/stock-movements", "/api/stock-movements/**", "/api/reports", "/api/reports/**").hasAnyRole("ADMIN", "MANAGER")
-                        .anyRequest().denyAll())
+                        .anyRequest().denyAll();
+                })
                 .exceptionHandling(e -> e
                         .authenticationEntryPoint((req,res,ex) -> error(res,401,"Authentication required"))
                         .accessDeniedHandler((req,res,ex) -> error(res,403,"Access denied")))
