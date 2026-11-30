@@ -4,6 +4,7 @@ import { api, ApiError } from './api'
 import type { Account, Me, Session } from './api'
 import { loadSession, storeSession } from './session'
 import Dashboard from './Dashboard'
+import Records, { isRecordPage } from './Records'
 
 const roles = { ADMIN: 'Administrator', MANAGER: 'Inventory manager', CUSTOMER: 'Customer' }
 
@@ -112,7 +113,7 @@ function Workspace({ session, logout, expire }: { session: Session; logout: () =
     <aside className="sidebar"><Brand /><div className="role-label">{roles[account.role]}</div><nav aria-label="Workspace navigation">{menu.map(item => <button key={item} className={page === item ? 'nav-active' : ''} onClick={() => setPage(item)}>{item}</button>)}</nav></aside>
     <main className="content"><header className="topbar"><div><span className="eyebrow muted">WORKSPACE</span><h1>{page}</h1></div><button className="secondary" disabled={busy} onClick={async () => { setBusy(true); await logout(); setBusy(false) }}>Sign out</button></header>
       {error && <p className="error" role="alert">{error}</p>}
-      {page === 'Overview' && !customer ? <Dashboard token={session.accessToken} onUnauthorized={expire} /> : page === 'Overview' || page === 'My profile' ? <section className="panel">
+      {page === 'Overview' && !customer ? <Dashboard token={session.accessToken} onUnauthorized={expire} /> : !customer && isRecordPage(page) ? <Records key={page} kind={page} token={session.accessToken} onUnauthorized={expire} /> : page === 'Overview' || page === 'My profile' ? <section className="panel">
         <span className="eyebrow muted">AUTHENTICATED SESSION</span><h2>{page === 'Overview' ? 'Welcome to StockFlow' : 'Your account'}</h2>
         <p className="muted">You are signed in as {roles[account.role].toLowerCase()}.</p>
         <dl><dt>Email</dt><dd>{account.email}</dd><dt>Role</dt><dd>{roles[account.role]}</dd><dt>Customer profile</dt><dd>{me?.customer ? me.customer.firstName + ' ' + me.customer.lastName : customer ? 'Loading…' : 'Staff account'}</dd></dl>
