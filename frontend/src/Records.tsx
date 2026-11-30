@@ -9,7 +9,7 @@ export function isRecordPage(page: string): page is Kind {
 }
 interface Category { id: number; name: string }
 interface Row {
-  id: number; hasImage?: boolean; archived?: boolean; name?: string; sku?: string; price?: number; quantity?: number;
+  id: number; version?: number; hasImage?: boolean; archived?: boolean; name?: string; sku?: string; price?: number; quantity?: number;
   description?: string | null; lowStock?: boolean; lowStockThreshold?: number; category?: Category | null;
   firstName?: string; lastName?: string; companyName?: string; contactPerson?: string | null;
   email?: string; phone?: string | null; address?: string | null; active?: boolean;
@@ -139,7 +139,7 @@ export default function Records({kind,token,onUnauthorized}: {kind:Kind;token:st
     setBusy(true); setActionError(''); setNotice('')
     try {
       const creating = editor === 'new'
-      await api<Row>(config.endpoint+(creating?'':'/'+editor.id),{method:creating?'POST':'PUT',body,token})
+      await api<Row>(config.endpoint+(creating?'':'/'+editor.id),{method:creating?'POST':'PUT',body:products&&!creating?{...body,version:editor.version}:body,token})
       setEditor(null); setNotice((creating?'Created':'Updated')+' '+config.singular+' successfully.')
       if (creating) setPage(0)
       setVersion(v=>v+1)

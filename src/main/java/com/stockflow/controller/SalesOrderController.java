@@ -43,9 +43,19 @@ public class SalesOrderController {
     }
 
     @PostMapping
-    public ResponseEntity<SalesOrderResponse> create(@AuthenticationPrincipal Jwt jwt, @Valid @RequestBody SalesOrderRequest request) {
+    public ResponseEntity<SalesOrderResponse> create(@AuthenticationPrincipal Jwt jwt, @Valid @RequestBody SalesOrderRequest request,
+            @RequestHeader(name = "Idempotency-Key", required = false) String key) {
         currentUser.requireOwner(currentUser.customerId(jwt), request.customerId());
-        SalesOrderResponse order = service.create(request);
+        if (key != null) {
+            try {
+                String canonical = java.util.UUID.fromString(key).toString();
+                if (!canonical.equalsIgnoreCase(key)) throw new IllegalArgumentException();
+                key = canonical;
+            } catch (IllegalArgumentException ex) {
+                throw new com.stockflow.exception.SalesOrderException(400, "Idempotency-Key must be a UUID");
+            }
+        }
+        SalesOrderResponse order = service.create(request, Long.valueOf(jwt.getSubject()), key);
         return ResponseEntity.created(URI.create("/api/orders/" + order.id())).body(order);
     }
 

@@ -20,7 +20,9 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(AuthException.class)
     public ResponseEntity<ApiError> handleAuth(AuthException ex) {
-        return ResponseEntity.status(ex.getStatus()).body(new ApiError(ex.getStatus(), ex.getMessage(), Map.of()));
+        var response = ResponseEntity.status(ex.getStatus());
+        if (ex.getStatus() == 429) response.header("Retry-After", "60");
+        return response.body(new ApiError(ex.getStatus(), ex.getMessage(), Map.of()));
     }
 
     @ExceptionHandler(PurchaseOrderException.class)

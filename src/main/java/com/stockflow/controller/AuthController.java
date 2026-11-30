@@ -2,6 +2,8 @@ package com.stockflow.controller;
 
 import com.stockflow.dto.AuthDtos;
 import com.stockflow.service.AuthService;
+import com.stockflow.security.AuthRateLimiter;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -12,15 +14,18 @@ import org.springframework.web.bind.annotation.*;
 @RequestMapping("/api/auth")
 public class AuthController {
     private final AuthService service;
-    public AuthController(AuthService service) { this.service = service; }
+    private final AuthRateLimiter limiter;
+    public AuthController(AuthService service, AuthRateLimiter limiter) { this.service = service; this.limiter = limiter; }
 
     @PostMapping("/register")
-    public ResponseEntity<AuthDtos.Account> register(@Valid @RequestBody AuthDtos.Register request) {
+    public ResponseEntity<AuthDtos.Account> register(@Valid @RequestBody AuthDtos.Register request, HttpServletRequest http) {
+        limiter.checkRegister(http.getRemoteAddr());
         return ResponseEntity.status(201).body(service.register(request));
     }
 
     @PostMapping("/login")
-    public ResponseEntity<AuthDtos.Token> login(@Valid @RequestBody AuthDtos.Login request) {
+    public ResponseEntity<AuthDtos.Token> login(@Valid @RequestBody AuthDtos.Login request, HttpServletRequest http) {
+        limiter.checkLogin(http.getRemoteAddr(), request.email());
         return ResponseEntity.ok().header("Cache-Control", "no-store").body(service.login(request));
     }
 

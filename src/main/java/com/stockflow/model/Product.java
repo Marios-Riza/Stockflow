@@ -10,6 +10,9 @@ public class Product {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
+    @Version
+    @Column(nullable = false)
+    private long version;
     @Column(nullable = false, length = 50, unique = true)
     private String sku;
     @Column(nullable = false, length = 255)
@@ -53,6 +56,7 @@ public class Product {
         this.price = price;
         this.quantity = quantity;
     }
+    public long getVersion() { return version; }
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
     public String getSku() { return sku; }

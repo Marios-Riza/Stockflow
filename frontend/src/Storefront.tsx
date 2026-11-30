@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import type { Dispatch, SetStateAction } from 'react'
 import { api, ApiError } from './api'
 import { useConfirm } from './Confirm'
+import { loadPending, savePending, newPending } from './checkout'
+import type { PendingCheckout } from './checkout'
 
 interface Product { hasImage?:boolean; id:number; name:string; sku:string; price:number; quantity:number; description:string|null; category:{id:number;name:string}|null }
 interface Category { id:number; name:string }
@@ -32,6 +34,7 @@ export function Catalog({token,customerId,cart,setCart,onUnauthorized,onOrders}:
   const [notice,setNotice]=useState('')
   const [busy,setBusy]=useState(false)
   const submitting=useRef(false)
+  const [pending,setPending]=useState<PendingCheckout|null>(()=>loadPending(customerId))
   useEffect(()=>{
     const controller=new AbortController()
     setLoading(true);setError('')
@@ -53,22 +56,38 @@ export function Catalog({token,customerId,cart,setCart,onUnauthorized,onOrders}:
     setCart(old=>{const next={...old};if(n<=0)delete next[id];else next[id]=n;return next})
   }
   function change(setter:(v:string)=>void,value:string){setter(value);setPage(0)}
-  async function checkout(){
-    if(submitting.current||loading||error||invalid||!lines.length)return
-    if(!await confirm('Place this order for '+money.format(total)+' (estimated)? No payment will be taken.'))return
-    submitting.current=true;setBusy(true);setNotice('');setError('')
-    try{
-      const order=await api<Order>('/orders',{method:'POST',token,body:{customerId,items:lines.map(l=>({productId:l.id,quantity:l.quantity}))}})
-      setCart({});setNotice('Order #'+order.id+' placed successfully. Final total: '+money.format(order.total)+'.');setVersion(v=>v+1)
-    }catch(e){
-      if(e instanceof ApiError&&e.status===401)onUnauthorized()
-      else {setError(msg(e)+(e instanceof ApiError&&(e.status===0||e.status>=500)?' Check My orders before retrying; the order may have been saved.':' Refresh the catalog to check current availability.'))}
-    }finally{submitting.current=false;setBusy(false)}
+  async function checkout(retry=false){
+    if(submitting.current||(!retry&&(pending||loading||error||invalid||!lines.length)))return
+    if(retry&&!pending)return
+    submitting.current=true
+    try {
+      if(!await confirm(retry?'Retry the unresolved checkout using its original order details? This will not create a duplicate if the original order succeeded.':'Place this order for '+money.format(total)+' (estimated)? No payment will be taken.'))return
+      const request=retry&&pending?pending:newPending(lines.map(l=>({productId:l.id,quantity:l.quantity})))
+      setPending(request);savePending(customerId,request)
+      setBusy(true);setNotice('');setError('')
+      try{
+        const order=await api<Order>('/orders',{method:'POST',token,idempotencyKey:request.key,body:{customerId,items:request.items}})
+        setCart(old=>{const next={...old};for(const item of request.items){if(next[item.productId]===item.quantity)delete next[item.productId]}return next})
+        savePending(customerId,null);setPending(null);setNotice('Order #'+order.id+' confirmed. Current status: '+order.status+'. Final total: '+money.format(order.total)+'.');setVersion(v=>v+1)
+      }catch(e){
+        if(e instanceof ApiError&&e.status===401)onUnauthorized()
+        else if(e instanceof ApiError&&(e.status===400||e.status===409)){
+          savePending(customerId,null);setPending(null);setError(msg(e)+' Refresh the catalog to check current availability.')
+        }else setError(msg(e)+' The result may be unknown. Retry the unresolved checkout using the same key.')
+      }
+    }catch(e){setError(msg(e))}
+    finally{submitting.current=false;setBusy(false)}
+  }
+  async function discardPending(){
+    if(submitting.current||!pending)return
+    if(!await confirm('Only dismiss after checking My orders. If the original order succeeded, placing a new order may duplicate it. Dismiss this unresolved checkout?'))return
+    savePending(customerId,null);setPending(null);setError('');setVersion(v=>v+1)
   }
   return <div className="storefront">
     <div className="records-intro"><div><h2>Shop the catalog</h2><p className="muted">Browse available products and place an order with StockFlow.</p></div><button className="secondary" disabled={loading||busy} onClick={()=>setVersion(v=>v+1)}>Refresh catalog</button></div>
     {notice&&<div className="notice" role="status">{notice} <button className="link" onClick={onOrders}>View my orders</button></div>}
     {error&&<p className="error" role="alert">{error}</p>}
+    {pending&&<section className="dashboard-panel" role="status"><header><div><h3>Unresolved checkout</h3><p className="muted">Retry the original request safely, even if stock has changed.</p></div></header><div className="record-actions"><button className="primary" disabled={busy} onClick={()=>void checkout(true)}>Retry original checkout</button><button className="secondary" disabled={busy} onClick={onOrders}>Check My orders</button><button className="secondary" disabled={busy} onClick={()=>void discardPending()}>Dismiss after checking</button></div></section>}
     <div className="store-layout"><div>
       <section className="dashboard-panel record-filters">
         <label className="search-field">Search<input type="search" value={query} onChange={e=>change(setQuery,e.target.value)} placeholder="Product name or SKU"/></label>
@@ -84,7 +103,7 @@ export function Catalog({token,customerId,cart,setCart,onUnauthorized,onOrders}:
       {loading?<p className="empty-state">Loading catalog…</p>:!filterError&&<>{filtered.length===0?<p className="empty-state">No matching products.</p>:<div className="catalog-grid">{filtered.slice(currentPage*pageSize,(currentPage+1)*pageSize).map(p=><article className="catalog-card" key={p.id}>{p.hasImage?<img className="product-photo" src={'/api/products/'+p.id+'/image?v='+version} alt={p.name} loading="lazy"/>:<div className="catalog-symbol" aria-hidden="true">{p.name.slice(0,2).toUpperCase()}</div>}<small className="muted">{p.category?.name??'Uncategorized'} · {p.sku}</small><h3><button className="link product-title" onClick={()=>setDetailId(p.id)}>{p.name}</button></h3><p className="product-description muted">{p.description||'No description provided.'}</p><strong className="catalog-price">{money.format(p.price)}</strong><span className={'status-tag '+(p.quantity===0?'status-danger':'')}>{p.quantity===0?'Out of stock':p.quantity+' available'}</span><button className="primary" disabled={busy||!!error||p.quantity<=(cart[p.id]??0)||(!(p.id in cart)&&lines.length>=100)} onClick={()=>setCart(old=>({...old,[p.id]:Math.min(p.quantity,(old[p.id]??0)+1)}))}>{p.quantity===0?'Unavailable':p.quantity<=(cart[p.id]??0)?'All available units in cart':'Add to cart'}</button></article>)}</div>}<div className="pagination"><span>{filtered.length} products</span><div className="record-actions"><button className="secondary compact" disabled={currentPage===0} onClick={()=>setPage(currentPage-1)}>Previous</button><span>Page {currentPage+1} of {pages}</span><button className="secondary compact" disabled={currentPage+1>=pages} onClick={()=>setPage(currentPage+1)}>Next</button></div></div></>}
     </div><aside className="dashboard-panel cart-panel"><header><h3>Shopping cart</h3><span className="status-tag">{lines.reduce((n,l)=>n+l.quantity,0)} units</span></header>
       {!lines.length?<p className="empty-state">Your cart is empty.</p>:<>{lines.map(l=><div className="cart-line" key={l.id}><div><strong>{l.product?.name??'Product #'+l.id}</strong><small>{l.product?money.format(l.product.price)+' / unit':'No longer available'}</small><button className="link" disabled={busy} onClick={()=>quantity(l.id,0)}>Remove</button></div><label>Qty<input aria-label={'Quantity for '+(l.product?.name??l.id)} type="number" min={1} max={Math.max(l.product?.quantity??1,1)} step={1} disabled={busy||!l.product} value={l.quantity} onChange={e=>{const n=Number(e.target.value);if(Number.isInteger(n)&&n>=1)quantity(l.id,n)}}/></label>{(!l.product||l.quantity>l.product.quantity)&&<small className="error">Adjust quantity or remove unavailable item.</small>}</div>)}
-      <div className="cart-total"><span>Estimated total</span><span>{money.format(total)}</span></div><p className="muted small">Prices and stock are verified by the server. No online payment is collected.</p><button className="primary" disabled={busy||loading||!!error||invalid||lines.length>100} onClick={()=>void checkout()}>{busy?'Placing order…':'Place order'}</button></>}
+      <div className="cart-total"><span>Estimated total</span><span>{money.format(total)}</span></div><p className="muted small">Prices and stock are verified by the server. No online payment is collected.</p><button className="primary" disabled={busy||!!pending||loading||!!error||invalid||lines.length>100} onClick={()=>void checkout()}>{busy?'Placing order…':'Place order'}</button></>}
     </aside></div>
   </div>
 }

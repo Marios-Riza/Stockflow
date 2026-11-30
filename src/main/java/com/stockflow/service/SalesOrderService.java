@@ -37,13 +37,9 @@ public class SalesOrderService {
     }
 
     @Transactional
-    public SalesOrderResponse create(SalesOrderRequest request) {
+    public SalesOrderResponse create(SalesOrderRequest request, Long actorId, String key) {
         Customer customer = customers.findByIdForUpdate(request.customerId())
                 .orElseThrow(() -> new CustomerException(404, "Customer not found: " + request.customerId()));
-        if (!customer.isActive()) {
-            throw new SalesOrderException(409, "Customer is inactive");
-        }
-
         // Sort by product ID so competing orders take locks in the same order.
         Map<Long, Integer> quantities = new TreeMap<>();
         for (SalesOrderRequest.Item item : request.items()) {
@@ -52,7 +48,20 @@ public class SalesOrderService {
             }
         }
 
+        // The customer row lock serializes retries for this customer. Check before stock validation.
+        if (key != null) {
+            var existing = orders.findByCustomer_IdAndRequestActorIdAndRequestKey(customer.getId(), actorId, key);
+            if (existing.isPresent()) {
+                Map<Long, Integer> original = new TreeMap<>();
+                for (SalesOrderItem item : existing.get().getItems()) original.put(item.getProductId(), item.getQuantity());
+                if (!original.equals(quantities))
+                    throw new SalesOrderException(409, "Idempotency key was already used with different items");
+                return SalesOrderResponse.from(existing.get());
+            }
+        }
+        if (!customer.isActive()) throw new SalesOrderException(409, "Customer is inactive");
         SalesOrder order = new SalesOrder(customer);
+        if (key != null) order.identifyRequest(actorId, key);
         Map<Long, Product> affectedProducts = new TreeMap<>();
         for (var entry : quantities.entrySet()) {
             Product product = lockProduct(entry.getKey());

@@ -14,9 +14,10 @@ export interface Me { account: Account; customer: Profile | null }
 export class ApiError extends Error {
   constructor(public status: number, message: string) { super(message) }
 }
-export async function api<T>(path: string, options: { method?: string; body?: unknown; form?: FormData; token?: string; signal?: AbortSignal } = {}): Promise<T> {
+export async function api<T>(path: string, options: { method?: string; body?: unknown; form?: FormData; token?: string; signal?: AbortSignal; idempotencyKey?: string } = {}): Promise<T> {
   const headers = new Headers({ Accept: 'application/json' })
   if (options.body !== undefined) headers.set('Content-Type', 'application/json')
+  if (options.idempotencyKey) headers.set('Idempotency-Key', options.idempotencyKey)
   if (options.token) headers.set('Authorization', 'Bearer ' + options.token)
   let response: Response
   try {

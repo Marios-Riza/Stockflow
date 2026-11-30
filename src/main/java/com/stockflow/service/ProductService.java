@@ -111,6 +111,10 @@ public class ProductService {
     @Transactional
     public Product updateProduct(Long id, ProductRequest request) {
         Product product = getProductForUpdate(id);
+        if (request.version() == null)
+            throw new com.stockflow.exception.SalesOrderException(428, "Product version required; reload before editing");
+        if (request.version() != product.getVersion())
+            throw new com.stockflow.exception.SalesOrderException(409, "Product changed since you opened it. Close the editor, refresh and try again.");
         int previousQuantity = product.getQuantity();
         product.setSku(normalizeSku(request.sku()));
         product.setName(request.name().trim());

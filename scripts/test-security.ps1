@@ -60,7 +60,25 @@ $productBody = @{sku="SEC-$tag";name="Security test product";price=10;quantity=3
 ExpectStatus 403 { CallApi POST "/api/products" $productBody $tokenA } "customer cannot create products"
 $product = CallApi POST "/api/products" $productBody $managerToken
 Assert ($product.quantity -eq 3) "manager creates product"
-$order = CallApi POST "/api/orders" @{customerId=$a.customerId;items=@(@{productId=$product.id;quantity=1})} $tokenA
+$beforeEdit = CallApi GET "/api/products/$($product.id)"
+$edit = @{sku=$product.sku;name=$product.name;price=$product.price;quantity=3;version=$beforeEdit.version}
+# A genuine update increments the version.
+$edit.name = "Updated security test product"
+$edited = CallApi PUT "/api/products/$($product.id)" $edit $managerToken
+Assert ($edited.version -gt $beforeEdit.version) "product version increments"
+ExpectStatus 409 { CallApi PUT "/api/products/$($product.id)" $edit $managerToken } "stale product edit rejected"
+
+$orderBody = @{customerId=$a.customerId;items=@(@{productId=$product.id;quantity=1})}
+$key = [guid]::NewGuid().ToString()
+function KeyedOrder($body) {
+    Invoke-RestMethod -Uri "$BaseUrl/api/orders" -Method POST -ContentType "application/json" -Headers @{Authorization="Bearer $tokenA";"Idempotency-Key"=$key} -Body ($body | ConvertTo-Json -Depth 8 -Compress)
+}
+$order = KeyedOrder $orderBody
+$retry = KeyedOrder $orderBody
+Assert ($retry.id -eq $order.id) "idempotent checkout returns same order"
+$afterRetry = CallApi GET "/api/products/$($product.id)"
+Assert ($afterRetry.quantity -eq 2) "checkout retry deducts stock once"
+ExpectStatus 409 { KeyedOrder @{customerId=$a.customerId;items=@(@{productId=$product.id;quantity=2})} } "same key with different items rejected"
 Assert ($order.customerId -eq $a.customerId) "customer creates own order"
 $movement = CallApi GET "/api/stock-movements?productId=$($product.id)&type=SALE_RESERVED&orderId=$($order.id)" $null $managerToken
 Assert ($movement.totalElements -eq 1 -and $movement.content[0].actor.id -eq $a.id -and $movement.content[0].actor.email -eq $emailA -and $movement.content[0].actor.role -eq "CUSTOMER") "stock movement resolves customer actor"
@@ -120,4 +138,7 @@ ExpectStatus 401 { Login $emailA $pw } "old password rejected"
 $null = Login $emailA $newPw
 $null = CallApi PATCH "/api/admin/managers/$($manager.id)/active" @{active=$false} $admin.accessToken
 ExpectStatus 401 { CallApi GET "/api/customers" $null $managerToken } "disabled manager token revoked"
+$rateEmail = "rate-$tag@example.com"
+foreach ($i in 1..8) { ExpectStatus 401 { Login $rateEmail "incorrect-password" } "invalid login attempt $i" }
+ExpectStatus 429 { Login $rateEmail "incorrect-password" } "login throttled after eight requests"
 Write-Host "All security smoke checks passed. Fictional test records remain in the local database."

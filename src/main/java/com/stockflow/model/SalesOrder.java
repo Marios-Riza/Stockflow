@@ -14,6 +14,11 @@ public class SalesOrder {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    @Column(name = "request_actor_id", updatable = false)
+    private Long requestActorId;
+    @Column(name = "request_key", length = 36, updatable = false)
+    private String requestKey;
+
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "customer_id", nullable = false, updatable = false)
     private Customer customer;
@@ -40,6 +45,8 @@ public class SalesOrder {
     public SalesOrder(Customer customer) {
         this.customer = customer;
     }
+
+    public void identifyRequest(Long actorId, String key) { this.requestActorId = actorId; this.requestKey = key; }
 
     public void addItem(Product product, int quantity) {
         SalesOrderItem item = new SalesOrderItem(this, product, quantity);

@@ -16,6 +16,7 @@ public record ProductRequest(
         @NotNull @PositiveOrZero Integer quantity,
         @Size(max = 1000) String description,
         @PositiveOrZero Integer lowStockThreshold,
-        @jakarta.validation.constraints.Positive Long categoryId
+        @jakarta.validation.constraints.Positive Long categoryId,
+        @PositiveOrZero Long version
 ) {
 }
