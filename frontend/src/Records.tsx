@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import { api, ApiError } from './api'
+import { useConfirm } from './Confirm'
 
 type Kind = 'Products' | 'Categories' | 'Customers' | 'Suppliers'
 export function isRecordPage(page: string): page is Kind {
@@ -50,6 +51,7 @@ function statusClass(row: Row, kind: Kind) {
 }
 
 export default function Records({kind,token,onUnauthorized}: {kind:Kind;token:string;onUnauthorized:()=>void}) {
+  const confirm=useConfirm()
   const config = configs[kind]
   const products = kind === 'Products'
   const categoriesOnly = kind === 'Categories'
@@ -147,7 +149,7 @@ export default function Records({kind,token,onUnauthorized}: {kind:Kind;token:st
   async function remove(row: Row) {
     if (busy) return
     const action = parties ? 'Deactivate' : 'Delete'
-    if (!window.confirm(action+' '+title(kind,row)+'? '+(parties?'Historical records will be preserved.':'This cannot be undone. Records with dependencies may be protected.'))) return
+    if (!await confirm(action+' '+title(kind,row)+'? '+(parties?'Historical records will be preserved.':'This cannot be undone. Records with dependencies may be protected.'))) return
     setBusy(true); setActionError(''); setNotice('')
     try {
       await api<void>(config.endpoint+'/'+row.id,{method:'DELETE',token})
@@ -159,7 +161,7 @@ export default function Records({kind,token,onUnauthorized}: {kind:Kind;token:st
   async function toggleArchive(row: Row) {
     if (busy) return
     const archived = !row.archived
-    if (!window.confirm((archived?'Archive':'Restore')+' '+title(kind,row)+'? '+(archived?'It will be hidden from the catalog. Existing orders and stock are preserved.':'It will become available for new orders.'))) return
+    if (!await confirm((archived?'Archive':'Restore')+' '+title(kind,row)+'? '+(archived?'It will be hidden from the catalog. Existing orders and stock are preserved.':'It will become available for new orders.'))) return
     setBusy(true);setActionError('');setNotice('')
     try {
       await api<Row>('/products/'+row.id+'/archive',{method:'PATCH',body:{archived},token})
@@ -168,7 +170,7 @@ export default function Records({kind,token,onUnauthorized}: {kind:Kind;token:st
   }
   async function changeImage(row:Row,remove=false) {
     if(busy||(!remove&&!imageFile))return
-    if(remove&&!window.confirm('Remove this product image?'))return
+    if(remove&&!await confirm('Remove this product image?'))return
     setBusy(true);setActionError('');setNotice('')
     try {
       const body=new FormData();if(imageFile)body.append('file',imageFile)

@@ -11,6 +11,9 @@ import { Catalog, MyOrders } from './Storefront'
 import { ProfilePage, Employees } from './Accounts'
 import Reports from './Reports'
 import { loadCart, saveCart } from './cart'
+import { Icon } from './Icons'
+import { ConfirmProvider } from './Confirm'
+import { groupsFor, pageFromHash, slug } from './navigation'
 
 const roles = { ADMIN: 'Administrator', MANAGER: 'Inventory manager', CUSTOMER: 'Customer' }
 
@@ -40,7 +43,7 @@ export default function App() {
       setNotice(error instanceof ApiError && error.status === 401 ? 'Your session has ended.' : 'Signed out locally. Server revocation could not be confirmed.')
     } finally { setSession(null); setMode('login') }
   }
-  if (session) return <Workspace key={session.account.id} session={session} logout={logout} expire={expire} />
+  if (session) return <ConfirmProvider key={session.account.id}><Workspace session={session} logout={logout} expire={expire} /></ConfirmProvider>
   return <main className="auth-layout">
     <section className="brand-panel"><Brand />
       <div className="hero"><span className="eyebrow">STOCKFLOW / WORKSPACE</span><h1>Stay in control.<br />Keep stock moving.</h1><p>Manage inventory, purchasing and customer orders from one connected workspace.</p>
@@ -97,13 +100,30 @@ function Workspace({ session, logout, expire }: { session: Session; logout: () =
   const [me, setMe] = useState<Me | null>(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
-  const [page, setPage] = useState(session.account.role === 'CUSTOMER' ? 'Catalog' : 'Overview')
+  const [page, setPage] = useState(()=>pageFromHash(session.account.role))
+  const [menuOpen,setMenuOpen]=useState(false)
   const [cart, setCart] = useState<Record<number, number>>(()=>loadCart(session.account.id))
   useEffect(()=>{ if(session.account.role==='CUSTOMER') saveCart(session.account.id,cart) },[session.account.id,session.account.role,cart])
   const [retry, setRetry] = useState(0)
   const account = me?.account ?? session.account
   const customer = account.role === 'CUSTOMER'
-  const menu = customer ? ['Catalog', 'My orders', 'My profile'] : ['Overview', 'Products', 'Categories', 'Customers', 'Suppliers', 'Sales orders', 'Purchase orders', 'Stock movements', 'Reports', ...(account.role === 'ADMIN' ? ['Employees'] : []), 'My profile']
+  const groups = groupsFor(account.role)
+  const cartCount=Object.values(cart).reduce((sum,n)=>sum+n,0)
+  useEffect(()=>{
+    const update=()=>{setPage(pageFromHash(account.role));setMenuOpen(false)}
+    window.addEventListener('hashchange',update)
+    update()
+    return()=>window.removeEventListener('hashchange',update)
+  },[account.role])
+  function navigate(label:string){
+    if(!groups.some(g=>g.items.some(i=>i.label===label)))return
+    const hash='#'+slug(label)
+    if(window.location.hash!==hash)window.location.hash=hash
+    setPage(label);setMenuOpen(false)
+  }
+  useEffect(()=>{
+    document.title=page+' | StockFlow'
+  },[page])
   useEffect(() => {
     const controller = new AbortController()
     setError('')
@@ -118,10 +138,15 @@ function Workspace({ session, logout, expire }: { session: Session; logout: () =
   }, [session.accessToken, expire, retry])
   if (!me) return <main className="session-check"><section className="panel"><Brand /><h2>{error ? 'Unable to verify your session' : 'Checking your session…'}</h2>{error && <><p className="error" role="alert">{error}</p><div className="button-row"><button className="primary" onClick={() => setRetry(v => v + 1)}>Retry</button><button className="secondary" onClick={logout}>Sign out</button></div></>}</section></main>
   return <div className="workspace">
-    <aside className="sidebar"><Brand /><div className="role-label">{roles[account.role]}</div><nav aria-label="Workspace navigation">{menu.map(item => <button key={item} className={page === item ? 'nav-active' : ''} onClick={() => setPage(item)}>{item}</button>)}</nav></aside>
-    <main className="content"><header className="topbar"><div><span className="eyebrow muted">WORKSPACE</span><h1>{page}</h1></div><button className="secondary" disabled={busy} onClick={async () => { setBusy(true); await logout(); setBusy(false) }}>Sign out</button></header>
+
+    <a className="skip-link" href="#workspace-main" onClick={e=>{e.preventDefault();document.getElementById('workspace-main')?.focus()}}>Skip to content</a>
+    <aside className="sidebar"><div className="sidebar-heading"><Brand/><button className="mobile-toggle" aria-label={menuOpen?'Close navigation':'Open navigation'} aria-expanded={menuOpen} aria-controls="workspace-nav" onClick={()=>setMenuOpen(v=>!v)}><Icon name={menuOpen?'close':'menu'}/></button></div>
+      <div className={'sidebar-body'+(menuOpen?' mobile-open':'')} id="workspace-nav"><div className="role-label">{roles[account.role]}</div><nav aria-label="Workspace navigation">{groups.map(group=><div className="nav-group" key={group.label}><span className="nav-group-label">{group.label}</span>{group.items.map(item=><a key={item.label} href={'#'+slug(item.label)} aria-current={page===item.label?'page':undefined} className={page===item.label?'nav-active':''} onClick={e=>{if(e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)return;e.preventDefault();navigate(item.label)}}><Icon name={item.icon}/><span>{item.label}</span>{customer&&item.label==='Catalog'&&cartCount>0&&<span className="nav-count">{cartCount}</span>}</a>)}</div>)}</nav>
+      <div className="sidebar-account"><span className="account-avatar">{(me.customer?.firstName??account.email).slice(0,1).toUpperCase()}</span><div><strong>{me.customer?me.customer.firstName+' '+me.customer.lastName:roles[account.role]}</strong><small>{account.email}</small></div></div></div>
+    </aside>
+    <main className="content" id="workspace-main" tabIndex={-1}><header className="topbar"><div><span className="eyebrow muted">{customer?'STOCKFLOW STORE':'MANAGEMENT WORKSPACE'}</span><h1>{page}</h1></div><div className="topbar-actions">{customer&&<button className="secondary icon-button" onClick={()=>navigate('Catalog')}><Icon name="cart"/> Cart ({cartCount})</button>}<button className="secondary icon-button" disabled={busy} onClick={async () => { setBusy(true); await logout(); setBusy(false) }}><Icon name="logout"/> Sign out</button></div></header>
       {error && <p className="error" role="alert">{error}</p>}
-      {page === 'Overview' && !customer ? <Dashboard token={session.accessToken} onUnauthorized={expire} /> : !customer && isRecordPage(page) ? <Records key={page} kind={page} token={session.accessToken} onUnauthorized={expire} /> : !customer && (page === 'Sales orders' || page === 'Purchase orders') ? <Orders key={page} purchase={page === 'Purchase orders'} token={session.accessToken} onUnauthorized={expire} /> : !customer && page === 'Reports' ? <Reports token={session.accessToken} onUnauthorized={expire} /> : !customer && page === 'Stock movements' ? <StockMovements token={session.accessToken} onUnauthorized={expire} /> : customer && page === 'Catalog' && account.customerId != null ? <Catalog token={session.accessToken} customerId={account.customerId} cart={cart} setCart={setCart} onUnauthorized={expire} onOrders={()=>setPage('My orders')} /> : customer && page === 'My orders' ? <MyOrders token={session.accessToken} onUnauthorized={expire} /> : page === 'My profile' ? <ProfilePage me={me} token={session.accessToken} onUpdated={setMe} onUnauthorized={expire} onPasswordChanged={()=>{expire()}} /> : page === 'Employees' && account.role === 'ADMIN' ? <Employees token={session.accessToken} onUnauthorized={expire} /> : <section className="panel"><h2>Page unavailable</h2></section>}
+      {page === 'Overview' && !customer ? <Dashboard token={session.accessToken} onUnauthorized={expire} navigate={navigate} /> : !customer && isRecordPage(page) ? <Records key={page} kind={page} token={session.accessToken} onUnauthorized={expire} /> : !customer && (page === 'Sales orders' || page === 'Purchase orders') ? <Orders key={page} purchase={page === 'Purchase orders'} token={session.accessToken} onUnauthorized={expire} /> : !customer && page === 'Reports' ? <Reports token={session.accessToken} onUnauthorized={expire} /> : !customer && page === 'Stock movements' ? <StockMovements token={session.accessToken} onUnauthorized={expire} /> : customer && page === 'Catalog' && account.customerId != null ? <Catalog token={session.accessToken} customerId={account.customerId} cart={cart} setCart={setCart} onUnauthorized={expire} onOrders={()=>navigate('My orders')} /> : customer && page === 'My orders' ? <MyOrders token={session.accessToken} onUnauthorized={expire} /> : page === 'My profile' ? <ProfilePage me={me} token={session.accessToken} onUpdated={setMe} onUnauthorized={expire} onPasswordChanged={()=>{expire()}} /> : page === 'Employees' && account.role === 'ADMIN' ? <Employees token={session.accessToken} onUnauthorized={expire} /> : <section className="panel"><h2>Page unavailable</h2></section>}
     </main>
   </div>
 }

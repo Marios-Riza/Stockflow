@@ -36,3 +36,6 @@ Read `SalesOrderService.create`. Lock product rows using SELECT FOR UPDATE, veri
 5. Explain why delivered order totals and received purchase totals do not determine profit.
 6. Explain what the reporting SQL GROUP BY and JOIN do.
 7. Explain why the image upload validates decoded content instead of trusting a filename.
+
+## 8. UI architecture and accessibility
+`navigation.ts` defines role-specific page groups, URL slugs and a safe fallback for an unknown or unauthorized hash. `App.tsx` listens for the browser hashchange event and updates React state, so refresh and browser Back/Forward keep navigation in sync. The frontend role check is for presentation, not security. `Confirm.tsx` uses a React context to share one asynchronous confirmation dialog between components. The caller awaits a boolean before sending a mutation. Native dialog.showModal supplies modal focus behavior; Escape and Cancel resolve false. `Icons.tsx` reuses SVG paths instead of loading a new package. Shared CSS variables, Grid, Flexbox, media queries and reduced-motion preferences provide consistent presentation across desktop and mobile.

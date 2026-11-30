@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { api, ApiError } from './api'
+import { Icon } from './Icons'
 
 interface Product {
   id: number; sku: string; name: string; price: number; quantity: number;
@@ -22,7 +23,7 @@ const money = new Intl.NumberFormat('en-IE', { style: 'currency', currency: 'EUR
 const count = new Intl.NumberFormat('en-IE')
 const date = new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short' })
 
-export default function Dashboard({ token, onUnauthorized }: { token: string; onUnauthorized: () => void }) {
+export default function Dashboard({ token, onUnauthorized, navigate }: { token: string; onUnauthorized: () => void; navigate: (page:string)=>void }) {
   const [data, setData] = useState<Snapshot | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -60,7 +61,8 @@ export default function Dashboard({ token, onUnauthorized }: { token: string; on
   return <div className="dashboard">
     <div className="dashboard-intro"><div><h2>Inventory overview</h2><p className="muted">Monitor your stock, customers and order activity.</p></div><button className="secondary" disabled={loading} onClick={() => setVersion(v => v + 1)}>{loading ? 'Loading…' : 'Refresh data'}</button></div>
     {error && <p className="error" role="alert">{error}{data ? ' Showing the last loaded data.' : ''}</p>}
-    {!data ? <section className="panel"><p role="status">{loading ? 'Loading live business data…' : 'No dashboard data available. Use Refresh data to retry.'}</p></section> : <>
+    {!data ? <>{loading?<><span className="sr-only" role="status">Loading live business data</span><div className="metrics-grid" aria-hidden="true">{Array.from({length:6},(_,i)=><div className="metric skeleton-card" key={i}><span/><strong/><small/></div>)}</div></>:<section className="panel"><p role="status">No dashboard data available. Use Refresh data to retry.</p></section>}</> : <>
+      <div className="quick-actions"><button className="secondary icon-button" onClick={()=>navigate('Products')}><Icon name="package"/> Manage products <Icon name="arrow"/></button><button className="secondary icon-button" onClick={()=>navigate('Sales orders')}><Icon name="sales"/> Sales orders <Icon name="arrow"/></button><button className="secondary icon-button" onClick={()=>navigate('Purchase orders')}><Icon name="truck"/> Purchases <Icon name="arrow"/></button></div>
       <div className="dashboard-updated">Last loaded {date.format(data.updated)} · Live API data</div>
       <div className="metrics-grid">
         <Metric label="Active products" value={count.format(products.length)} detail={count.format(units) + ' available units'} />
@@ -81,7 +83,8 @@ export default function Dashboard({ token, onUnauthorized }: { token: string; on
   </div>
 }
 function Metric({label,value,detail,alert=false}: {label:string;value:string;detail:string;alert?:boolean}) {
-  return <article className={'metric' + (alert ? ' metric-alert' : '')}><span className="muted">{label}</span><strong>{value}</strong><small>{detail}</small></article>
+  const icons:Record<string,string>={'Active products':'package','Active stock value':'money','Low stock':'alert','Pending sales':'sales','Active customers':'users','Active suppliers':'truck'}
+  return <article className={'metric' + (alert ? ' metric-alert' : '')}><div className="metric-heading"><span className="muted">{label}</span><span className="metric-icon"><Icon name={icons[label]??'chart'}/></span></div><strong>{value}</strong><small>{detail}</small></article>
 }
 function OrderTable({title,description,orders,total,partyLabel,party}: {title:string;description:string;orders:Order[];total:number;partyLabel:string;party:(order:Order)=>string}) {
   return <section className="dashboard-panel"><header><div><h3>{title}</h3><p className="muted">{description}</p></div><span className="status-tag">{total} total</span></header>

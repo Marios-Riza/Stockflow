@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import { api, ApiError } from './api'
+import { useConfirm } from './Confirm'
 
 interface Product { id:number; name:string; sku:string; price:number; quantity:number }
 interface Party { id:number; active:boolean; firstName?:string; lastName?:string; companyName?:string }
@@ -19,6 +20,7 @@ const emptyLine=():Draft=>({productId:'',quantity:'1',unitCost:''})
 const msg=(e:unknown)=>e instanceof Error?e.message:'Unexpected error'
 const partyName=(p:Party,purchase:boolean)=>purchase?p.companyName??'#'+p.id:[p.firstName,p.lastName].filter(Boolean).join(' ')
 export default function Orders({purchase,token,onUnauthorized}:{purchase:boolean;token:string;onUnauthorized:()=>void}) {
+  const confirm=useConfirm()
   const endpoint=purchase?'/purchase-orders':'/orders'
   const title=purchase?'Purchase orders':'Sales orders'
   const partyLabel=purchase?'Supplier':'Customer'
@@ -90,7 +92,7 @@ export default function Orders({purchase,token,onUnauthorized}:{purchase:boolean
   }
   async function changeStatus(order:Order,target:string){
     if(busy)return
-    if(!window.confirm(labels[target]+' #'+order.id+'? '+(target==='RECEIVED'?'This adds the delivered quantities to inventory.':target==='CANCELLED'&&!purchase?'Reserved stock will be restored.':'')))return
+    if(!await confirm(labels[target]+' #'+order.id+'? '+(target==='RECEIVED'?'This adds the delivered quantities to inventory.':target==='CANCELLED'&&!purchase?'Reserved stock will be restored.':'')))return
     setBusy(true);setActionError('');setNotice('')
     try{
       const updated=await api<Order>(endpoint+'/'+order.id+'/status',{method:'PATCH',token,body:{status:target}})

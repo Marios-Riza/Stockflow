@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Dispatch, SetStateAction } from 'react'
 import { api, ApiError } from './api'
+import { useConfirm } from './Confirm'
 
 interface Product { hasImage?:boolean; id:number; name:string; sku:string; price:number; quantity:number; description:string|null; category:{id:number;name:string}|null }
 interface Category { id:number; name:string }
@@ -14,6 +15,7 @@ const msg = (e:unknown)=>e instanceof Error?e.message:'Unexpected error'
 const statuses=['PENDING','CONFIRMED','SHIPPED','DELIVERED','CANCELLED']
 
 export function Catalog({token,customerId,cart,setCart,onUnauthorized,onOrders}:{token:string;customerId:number;cart:Cart;setCart:Dispatch<SetStateAction<Cart>>;onUnauthorized:()=>void;onOrders:()=>void}) {
+  const confirm=useConfirm()
   const [products,setProducts]=useState<Product[]>([])
   const [categories,setCategories]=useState<Category[]>([])
   const [detailId,setDetailId]=useState<number|null>(null)
@@ -53,7 +55,7 @@ export function Catalog({token,customerId,cart,setCart,onUnauthorized,onOrders}:
   function change(setter:(v:string)=>void,value:string){setter(value);setPage(0)}
   async function checkout(){
     if(submitting.current||loading||error||invalid||!lines.length)return
-    if(!window.confirm('Place this order for '+money.format(total)+' (estimated)? No payment will be taken.'))return
+    if(!await confirm('Place this order for '+money.format(total)+' (estimated)? No payment will be taken.'))return
     submitting.current=true;setBusy(true);setNotice('');setError('')
     try{
       const order=await api<Order>('/orders',{method:'POST',token,body:{customerId,items:lines.map(l=>({productId:l.id,quantity:l.quantity}))}})
@@ -88,6 +90,7 @@ export function Catalog({token,customerId,cart,setCart,onUnauthorized,onOrders}:
 }
 
 export function MyOrders({token,onUnauthorized}:{token:string;onUnauthorized:()=>void}){
+  const confirm=useConfirm()
   const [data,setData]=useState<Page<Order>|null>(null)
   const [status,setStatus]=useState('')
   const [page,setPage]=useState(0)
@@ -104,7 +107,7 @@ export function MyOrders({token,onUnauthorized}:{token:string;onUnauthorized:()=
     return()=>controller.abort()
   },[token,status,page,version,onUnauthorized])
   async function cancel(order:Order){
-    if(busy||!window.confirm('Cancel order #'+order.id+'? Reserved stock will be restored.'))return
+    if(busy||!await confirm('Cancel order #'+order.id+'? Reserved stock will be restored.'))return
     setBusy(true);setError('');setNotice('')
     try{const updated=await api<Order>('/orders/'+order.id+'/cancel',{method:'POST',token});setDetail(updated);setNotice('Order #'+order.id+' cancelled.');setVersion(v=>v+1)}
     catch(e){if(e instanceof ApiError&&e.status===401)onUnauthorized();else setError(msg(e))}finally{setBusy(false)}

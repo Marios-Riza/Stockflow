@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import { api, ApiError } from './api'
+import { useConfirm } from './Confirm'
 import type { Account, Me } from './api'
 
 const roles={ADMIN:'Administrator',MANAGER:'Manager',CUSTOMER:'Customer'}
@@ -8,6 +9,7 @@ const date=new Intl.DateTimeFormat('en-GB',{dateStyle:'medium',timeStyle:'short'
 const msg=(e:unknown)=>e instanceof Error?e.message:'Unexpected error'
 function passwordValid(s:string){return s.length>=12&&new TextEncoder().encode(s).length<=72}
 export function ProfilePage({me,token,onUpdated,onUnauthorized,onPasswordChanged}:{me:Me;token:string;onUpdated:(m:Me)=>void;onUnauthorized:()=>void;onPasswordChanged:()=>void}){
+  const confirm=useConfirm()
   const [busy,setBusy]=useState(false)
   const [error,setError]=useState('')
   const [notice,setNotice]=useState('')
@@ -24,7 +26,7 @@ export function ProfilePage({me,token,onUpdated,onUnauthorized,onPasswordChanged
     e.preventDefault();if(busy)return;setError('');setNotice('')
     const data=new FormData(e.currentTarget), currentPassword=String(data.get('current')),newPassword=String(data.get('new'))
     if(!passwordValid(newPassword)||newPassword!==data.get('confirm')){setError('New passwords must match and contain at least 12 characters, up to 72 UTF-8 bytes.');return}
-    if(!window.confirm('Change your password? All your login sessions will end.'))return
+    if(!await confirm('Change your password? All your login sessions will end.'))return
     setBusy(true)
     try{await api<void>('/auth/change-password',{method:'POST',token,body:{currentPassword,newPassword}});onPasswordChanged()}
     catch(e){handle(e)}finally{setBusy(false)}
@@ -36,6 +38,7 @@ export function ProfilePage({me,token,onUpdated,onUnauthorized,onPasswordChanged
 }
 
 export function Employees({token,onUnauthorized}:{token:string;onUnauthorized:()=>void}){
+  const confirm=useConfirm()
   const [employees,setEmployees]=useState<Account[]>([])
   const [query,setQuery]=useState('')
   const [filter,setFilter]=useState('')
@@ -61,7 +64,7 @@ export function Employees({token,onUnauthorized}:{token:string;onUnauthorized:()
   }
   async function toggle(account:Account){
     if(busy||account.role!=='MANAGER')return
-    if(!window.confirm((account.active?'Deactivate':'Activate')+' '+account.email+'? '+(account.active?'Existing login sessions will be revoked.':'')))return
+    if(!await confirm((account.active?'Deactivate':'Activate')+' '+account.email+'? '+(account.active?'Existing login sessions will be revoked.':'')))return
     setBusy(true);setError('');setNotice('')
     try{await api<Account>('/admin/managers/'+account.id+'/active',{method:'PATCH',token,body:{active:!account.active}});setNotice('Manager '+(account.active?'deactivated':'activated')+'.');setVersion(v=>v+1)}
     catch(e){handle(e)}finally{setBusy(false)}
