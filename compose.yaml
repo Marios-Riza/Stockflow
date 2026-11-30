@@ -1,0 +1,58 @@
+name: stockflow
+services:
+  db:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_DB: stockflow
+      POSTGRES_USER: stockflow_user
+      POSTGRES_PASSWORD: ${STOCKFLOW_DOCKER_DB_PASSWORD:?Run scripts/init-docker.ps1 first}
+    volumes:
+      - postgres_data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U stockflow_user -d stockflow"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
+  backend:
+    build:
+      context: .
+    environment:
+      STOCKFLOW_DB_URL: jdbc:postgresql://db:5432/stockflow
+      STOCKFLOW_DB_USER: stockflow_user
+      STOCKFLOW_DB_PASSWORD: ${STOCKFLOW_DOCKER_DB_PASSWORD:?Run scripts/init-docker.ps1 first}
+      STOCKFLOW_JWT_SECRET: ${STOCKFLOW_DOCKER_JWT_SECRET:?Run scripts/init-docker.ps1 first}
+      STOCKFLOW_ADMIN_EMAIL: ${STOCKFLOW_DOCKER_ADMIN_EMAIL:-admin@stockflow.local}
+      STOCKFLOW_ADMIN_PASSWORD: ${STOCKFLOW_DOCKER_ADMIN_PASSWORD:?Run scripts/init-docker.ps1 first}
+      STOCKFLOW_DOCS_ENABLED: ${STOCKFLOW_DOCKER_DOCS_ENABLED:-false}
+    ports:
+      - "127.0.0.1:18080:8080"
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8080/api/categories"]
+      interval: 10s
+      timeout: 5s
+      retries: 15
+      start_period: 60s
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: ./frontend
+    ports:
+      - "127.0.0.1:8088:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1/"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+volumes:
+  postgres_data:

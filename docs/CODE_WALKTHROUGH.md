@@ -48,3 +48,6 @@ Read `src/test/java/com/stockflow/service/SalesOrderServiceTest.java`. JUnit's @
 
 ## 11. API documentation
 `OpenApiConfig.java` declares metadata and the bearer JWT security scheme. `@Tag` groups controllers; `@Operation` describes purpose and roles; `@ApiResponse` documents status codes; `@Parameter(hidden = true)` keeps server-injected JWT parameters out of the public interface. Springdoc generates the OpenAPI contract at runtime. Swagger UI reads that contract and can send real HTTP requests; it does not bypass Spring Security. `STOCKFLOW_DOCS_ENABLED=true` opts into local documentation. See [API.md](API.md) and [ARCHITECTURE.md](ARCHITECTURE.md).
+
+## 12. Docker and continuous integration
+The root Dockerfile uses a multi-stage build: a Java 21 JDK builds a JAR, then a smaller JRE image runs it as a non-root user. The frontend Dockerfile builds static React assets using Node, then serves them using Nginx. `compose.yaml` configures the three services, health checks, private network, loopback-only ports and a persistent PostgreSQL volume. Nginx proxies `/api/` to the backend service name. `.github/workflows/ci.yml` runs all Java tests against disposable PostgreSQL, compiles React, builds containers and smoke-tests the assembled stack. The pipeline is continuous integration, not automatic production deployment. See [DOCKER.md](DOCKER.md).
