@@ -73,6 +73,10 @@ $cancel = CallApi POST "/api/orders/$($order.id)/cancel" $null $tokenA
 Assert ($cancel.status -eq "CANCELLED") "customer cancels own order"
 $restored = CallApi GET "/api/products/$($product.id)"
 Assert ($restored.quantity -eq 3) "cancellation restores stock"
+ExpectStatus 409 { CallApi DELETE "/api/products/$($product.id)" $null $managerToken } "product with cancelled order history cannot be deleted"
+$unused = CallApi POST "/api/products" @{sku="DEL-$tag";name="Deletion test product";price=1;quantity=1} $managerToken
+$null = CallApi DELETE "/api/products/$($unused.id)" $null $managerToken
+ExpectStatus 404 { CallApi GET "/api/products/$($unused.id)" } "unused product can be deleted"
 $null = CallApi POST "/api/auth/logout" $null $tokenA
 ExpectStatus 401 { CallApi GET "/api/auth/me" $null $tokenA } "logout revokes token"
 $tokenA = (Login $emailA $pw).accessToken

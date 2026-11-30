@@ -142,6 +142,12 @@ public class ProductService {
     @Transactional
     public void deleteProduct(Long id) {
         Product product = getProductForUpdate(id);
+        // Order creation also locks this product row, so the history check and deletion
+        // cannot race with an application-created sales or purchase order.
+        if (productRepository.hasOrderHistory(id)) {
+            throw new com.stockflow.exception.SalesOrderException(409,
+                    "This product cannot be deleted because it is linked to sales or purchase orders, including cancelled orders.");
+        }
         try {
             productRepository.delete(product);
             productRepository.flush();
