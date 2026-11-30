@@ -33,7 +33,7 @@ Ordinary down preserves the named volume. Do not use down -v on a database you w
 
 The GitHub Actions workflow runs 24 Java tests (including PostgreSQL integration tests), verifies that no tests were skipped, compiles the React application, builds both Docker images and smoke-tests the complete Compose stack. CI uses disposable databases and credentials and removes its own volume at the end. There is no automatic production deployment yet.
 
-The frontend uses npm ci when a package-lock.json is present and falls back to npm install otherwise. Commit the verified local lockfile for reproducible builds.
+The frontend Docker build and CI use npm ci with the committed package-lock.json. Dependency changes must update both package.json and package-lock.json; verify with npm ci and npm run build before committing.
 
 ## Scope and production considerations
 
