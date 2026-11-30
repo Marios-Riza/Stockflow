@@ -1,7 +1,9 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import { api, ApiError } from './api'
 import type { Account, Me, Session } from './api'
+import { loadSession, storeSession } from './session'
+import Dashboard from './Dashboard'
 
 const roles = { ADMIN: 'Administrator', MANAGER: 'Inventory manager', CUSTOMER: 'Customer' }
 
@@ -10,7 +12,8 @@ function Brand() {
 }
 
 export default function App() {
-  const [session, setSession] = useState<Session | null>(null)
+  const [session, setSessionState] = useState<Session | null>(loadSession)
+  const setSession = useCallback((value: Session | null) => { storeSession(value); setSessionState(value) }, [])
   const [mode, setMode] = useState<'login' | 'register'>('login')
   const [notice, setNotice] = useState('')
   useEffect(() => {
@@ -19,8 +22,8 @@ export default function App() {
       setSession(null); setNotice('Your session expired. Please sign in again.')
     }, Math.max(0, new Date(session.expiresAt).getTime() - Date.now()))
     return () => window.clearTimeout(timeout)
-  }, [session])
-  function expire() { setSession(null); setNotice('Your session is no longer valid. Please sign in again.') }
+  }, [session, setSession])
+  const expire = useCallback(() => { setSession(null); setNotice('Your session is no longer valid. Please sign in again.') }, [setSession])
   async function logout() {
     if (!session) return
     try {
@@ -88,25 +91,31 @@ function Workspace({ session, logout, expire }: { session: Session; logout: () =
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [page, setPage] = useState('Overview')
-  const customer = session.account.role === 'CUSTOMER'
-  const menu = customer ? ['Overview', 'Catalog', 'My orders', 'My profile'] : ['Overview', 'Products', 'Categories', 'Customers', 'Suppliers', 'Sales orders', 'Purchase orders', 'Stock movements', ...(session.account.role === 'ADMIN' ? ['Employees'] : []), 'My profile']
+  const [retry, setRetry] = useState(0)
+  const account = me?.account ?? session.account
+  const customer = account.role === 'CUSTOMER'
+  const menu = customer ? ['Overview', 'Catalog', 'My orders', 'My profile'] : ['Overview', 'Products', 'Categories', 'Customers', 'Suppliers', 'Sales orders', 'Purchase orders', 'Stock movements', ...(account.role === 'ADMIN' ? ['Employees'] : []), 'My profile']
   useEffect(() => {
     const controller = new AbortController()
-    api<Me>('/auth/me', { token: session.accessToken, signal: controller.signal }).then(setMe).catch(err => {
+    setError('')
+    api<Me>('/auth/me', { token: session.accessToken, signal: controller.signal }).then(value => {
+      if (!controller.signal.aborted) setMe(value)
+    }).catch(err => {
       if (controller.signal.aborted) return
       if (err instanceof ApiError && err.status === 401) expire()
       else setError(err instanceof Error ? err.message : 'Unable to load profile')
     })
     return () => controller.abort()
-  }, [session.accessToken]) // Load current identity for this session.
+  }, [session.accessToken, expire, retry])
+  if (!me) return <main className="session-check"><section className="panel"><Brand /><h2>{error ? 'Unable to verify your session' : 'Checking your session…'}</h2>{error && <><p className="error" role="alert">{error}</p><div className="button-row"><button className="primary" onClick={() => setRetry(v => v + 1)}>Retry</button><button className="secondary" onClick={logout}>Sign out</button></div></>}</section></main>
   return <div className="workspace">
-    <aside className="sidebar"><Brand /><div className="role-label">{roles[session.account.role]}</div><nav aria-label="Workspace navigation">{menu.map(item => <button key={item} className={page === item ? 'nav-active' : ''} onClick={() => setPage(item)}>{item}</button>)}</nav></aside>
+    <aside className="sidebar"><Brand /><div className="role-label">{roles[account.role]}</div><nav aria-label="Workspace navigation">{menu.map(item => <button key={item} className={page === item ? 'nav-active' : ''} onClick={() => setPage(item)}>{item}</button>)}</nav></aside>
     <main className="content"><header className="topbar"><div><span className="eyebrow muted">WORKSPACE</span><h1>{page}</h1></div><button className="secondary" disabled={busy} onClick={async () => { setBusy(true); await logout(); setBusy(false) }}>Sign out</button></header>
       {error && <p className="error" role="alert">{error}</p>}
-      {page === 'Overview' || page === 'My profile' ? <section className="panel">
+      {page === 'Overview' && !customer ? <Dashboard token={session.accessToken} onUnauthorized={expire} /> : page === 'Overview' || page === 'My profile' ? <section className="panel">
         <span className="eyebrow muted">AUTHENTICATED SESSION</span><h2>{page === 'Overview' ? 'Welcome to StockFlow' : 'Your account'}</h2>
-        <p className="muted">You are signed in as {roles[session.account.role].toLowerCase()}.</p>
-        <dl><dt>Email</dt><dd>{session.account.email}</dd><dt>Role</dt><dd>{roles[session.account.role]}</dd><dt>Customer profile</dt><dd>{me?.customer ? me.customer.firstName + ' ' + me.customer.lastName : customer ? 'Loading…' : 'Staff account'}</dd></dl>
+        <p className="muted">You are signed in as {roles[account.role].toLowerCase()}.</p>
+        <dl><dt>Email</dt><dd>{account.email}</dd><dt>Role</dt><dd>{roles[account.role]}</dd><dt>Customer profile</dt><dd>{me?.customer ? me.customer.firstName + ' ' + me.customer.lastName : customer ? 'Loading…' : 'Staff account'}</dd></dl>
         <p className="notice">Authentication is connected to the live backend. Business screens and profile editing will be implemented in the next batches.</p>
       </section> : <section className="panel"><h2>{page}</h2><p className="muted">This screen is planned for a later frontend batch. No placeholder records are being presented as real data.</p></section>}
     </main>
