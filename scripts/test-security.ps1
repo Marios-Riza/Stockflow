@@ -89,6 +89,22 @@ Assert ($archiveList.totalElements -eq 1) "staff can find archived product"
 ExpectStatus 409 { CallApi POST "/api/orders" @{customerId=$a.customerId;items=@(@{productId=$product.id;quantity=1})} $tokenA } "archived product cannot be ordered"
 $restoredProduct = CallApi PATCH "/api/products/$($product.id)/archive" @{archived=$false} $managerToken
 Assert ($restoredProduct.archived -eq $false -and $restoredProduct.quantity -eq 3) "restore preserves stock"
+ExpectStatus 401 { CallApi GET "/api/reports/overview" } "anonymous reporting blocked"
+ExpectStatus 403 { CallApi GET "/api/reports/overview" $null $tokenA } "customer reporting blocked"
+ExpectStatus 400 { CallApi GET "/api/reports/overview?from=2026-02-02&to=2026-01-01" $null $managerToken } "report rejects reversed dates"
+$todayUtc = [DateTime]::UtcNow
+$reportFrom = $todayUtc.AddDays(-1).ToString("yyyy-MM-dd")
+$reportTo = $todayUtc.AddDays(1).ToString("yyyy-MM-dd")
+$reportPath = "/api/reports/overview?from=$reportFrom&to=$reportTo"
+$beforeReport = CallApi GET $reportPath $null $managerToken
+$delivered = CallApi POST "/api/orders" @{customerId=$a.customerId;items=@(@{productId=$product.id;quantity=1})} $tokenA
+foreach ($next in @("CONFIRMED","SHIPPED","DELIVERED")) {
+    $null = CallApi PATCH "/api/orders/$($delivered.id)/status" @{status=$next} $managerToken
+}
+$afterReport = CallApi GET $reportPath $null $managerToken
+Assert ([decimal]$afterReport.totals.delivered_sales -ge ([decimal]$beforeReport.totals.delivered_sales + 10)) "delivered order included in report"
+Assert ($afterReport.totals.delivered_orders -ge ($beforeReport.totals.delivered_orders + 1)) "delivered order count updated"
+
 
 $unused = CallApi POST "/api/products" @{sku="DEL-$tag";name="Deletion test product";price=1;quantity=1} $managerToken
 $null = CallApi DELETE "/api/products/$($unused.id)" $null $managerToken

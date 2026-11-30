@@ -13,6 +13,11 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
 @RestControllerAdvice
 public class GlobalExceptionHandler {
 
+    @ExceptionHandler(org.springframework.web.multipart.MaxUploadSizeExceededException.class)
+    public ResponseEntity<ApiError> handleUploadTooLarge(org.springframework.web.multipart.MaxUploadSizeExceededException ex) {
+        return ResponseEntity.status(413).body(new ApiError(413, "Image upload must be at most 2 MB", Map.of()));
+    }
+
     @ExceptionHandler(AuthException.class)
     public ResponseEntity<ApiError> handleAuth(AuthException ex) {
         return ResponseEntity.status(ex.getStatus()).body(new ApiError(ex.getStatus(), ex.getMessage(), Map.of()));

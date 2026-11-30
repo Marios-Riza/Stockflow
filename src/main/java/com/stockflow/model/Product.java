@@ -25,6 +25,8 @@ public class Product {
     private int quantity;
     @Column(nullable = false)
     private boolean archived = false;
+    @Column(name = "has_image", nullable = false)
+    private boolean hasImage = false;
     @Column(name = "low_stock_threshold", nullable = false)
     private int lowStockThreshold = 5;
     @Column(name = "created_at", nullable = false, updatable = false)
@@ -69,6 +71,8 @@ public class Product {
     public boolean isLowStock() { return quantity <= lowStockThreshold; }
     public Instant getCreatedAt() { return createdAt; }
     public Instant getUpdatedAt() { return updatedAt; }
+    public boolean getHasImage() { return hasImage; }
+    public void setHasImage(boolean value) { hasImage = value; }
     public boolean isArchived() { return archived; }
     public void setArchived(boolean archived) { this.archived = archived; }
     public int getQuantity() { return quantity; }

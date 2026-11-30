@@ -8,7 +8,7 @@ export function isRecordPage(page: string): page is Kind {
 }
 interface Category { id: number; name: string }
 interface Row {
-  id: number; archived?: boolean; name?: string; sku?: string; price?: number; quantity?: number;
+  id: number; hasImage?: boolean; archived?: boolean; name?: string; sku?: string; price?: number; quantity?: number;
   description?: string | null; lowStock?: boolean; lowStockThreshold?: number; category?: Category | null;
   firstName?: string; lastName?: string; companyName?: string; contactPerson?: string | null;
   email?: string; phone?: string | null; address?: string | null; active?: boolean;
@@ -72,6 +72,7 @@ export default function Records({kind,token,onUnauthorized}: {kind:Kind;token:st
   const [notice,setNotice] = useState('')
   const [editor,setEditor] = useState<Row | 'new' | null>(null)
   const [detail,setDetail] = useState<Row | null>(null)
+  const [imageFile,setImageFile] = useState<File|null>(null)
   const [busy,setBusy] = useState(false)
   const [actionError,setActionError] = useState('')
 
@@ -165,6 +166,16 @@ export default function Records({kind,token,onUnauthorized}: {kind:Kind;token:st
       setDetail(null);setEditor(null);setNotice(archived?'Product archived. Use the Product visibility filter to find it.':'Product restored.');setVersion(v=>v+1)
     } catch(err) {handleError(err)} finally {setBusy(false)}
   }
+  async function changeImage(row:Row,remove=false) {
+    if(busy||(!remove&&!imageFile))return
+    if(remove&&!window.confirm('Remove this product image?'))return
+    setBusy(true);setActionError('');setNotice('')
+    try {
+      const body=new FormData();if(imageFile)body.append('file',imageFile)
+      await api<void>('/products/'+row.id+'/image',{method:remove?'DELETE':'POST',token,form:remove?undefined:body})
+      setDetail({...row,hasImage:!remove});setImageFile(null);setVersion(v=>v+1);setNotice(remove?'Image removed.':'Image saved.')
+    } catch(e){handleError(e)}finally{setBusy(false)}
+  }
   function reset() { setArchiveFilter('false'); setQuery('');setCategory('');setStock('');setMin('');setMax('');setActive('');setSort('id');setDirection('asc');setPage(0) }
 
   return <div className="records">
@@ -172,7 +183,7 @@ export default function Records({kind,token,onUnauthorized}: {kind:Kind;token:st
     {notice && <p className="notice" role="status">{notice}</p>}
     {actionError && !editor && <p className="error" role="alert">{actionError}</p>}
     {editor && <RecordEditor key={editor==='new'?'new':editor.id} kind={kind} record={editor} categories={categories} busy={busy} error={actionError} save={save} close={()=>{setEditor(null);setActionError('')}} />}
-    {detail && <section className="dashboard-panel record-detail"><header><div><h3>{title(kind,detail)}</h3><p className="muted">Record #{detail.id}</p></div><button className="secondary" onClick={()=>setDetail(null)}>Close</button></header><dl>{config.fields.map(f=><div key={f.key}><dt>{f.label}</dt><dd>{f.key==='categoryId'?detail.category?.name??'Uncategorized':f.key==='active'?detail.active?'Active':'Inactive':f.key==='price'?currency.format(detail.price??0):String(detail[f.key as keyof Row]??'—')}</dd></div>)}{detail.createdAt&&<div><dt>Created</dt><dd>{timestamp.format(new Date(detail.createdAt))}</dd></div>}{detail.updatedAt&&<div><dt>Updated</dt><dd>{timestamp.format(new Date(detail.updatedAt))}</dd></div>}</dl></section>}
+    {detail && <section className="dashboard-panel record-detail"><header><div><h3>{title(kind,detail)}</h3><p className="muted">Record #{detail.id}</p></div><button className="secondary" onClick={()=>setDetail(null)}>Close</button></header><dl>{config.fields.map(f=><div key={f.key}><dt>{f.label}</dt><dd>{f.key==='categoryId'?detail.category?.name??'Uncategorized':f.key==='active'?detail.active?'Active':'Inactive':f.key==='price'?currency.format(detail.price??0):String(detail[f.key as keyof Row]??'—')}</dd></div>)}{detail.createdAt&&<div><dt>Created</dt><dd>{timestamp.format(new Date(detail.createdAt))}</dd></div>}{detail.updatedAt&&<div><dt>Updated</dt><dd>{timestamp.format(new Date(detail.updatedAt))}</dd></div>}</dl>{products&&<div className="image-editor"><h3>Product image</h3>{detail.hasImage&&!detail.archived&&<img className="product-photo" src={'/api/products/'+detail.id+'/image?v='+version} alt={detail.name??'Product image'}/>}<label>JPEG or PNG, up to 2 MB<input key={detail.id+'-'+version} type="file" accept="image/jpeg,image/png" disabled={busy} onChange={e=>setImageFile(e.target.files?.[0]??null)}/></label><div className="record-actions"><button className="primary compact" disabled={busy||!imageFile} onClick={()=>void changeImage(detail)}>Upload image</button>{detail.hasImage&&<button className="danger-button compact" disabled={busy} onClick={()=>void changeImage(detail,true)}>Remove image</button>}</div>{detail.archived&&<p className="muted small">Archived images are not publicly visible. Restore the product to preview its image.</p>}</div>}</section>}
     <section className="dashboard-panel">
       <div className="record-filters">
         <label className="search-field">Search<input type="search" value={query} maxLength={200} onChange={e=>change(setQuery,e.target.value)} placeholder={products?'Name or SKU':categoriesOnly?'Category name':'Name, email or phone'} /></label>
@@ -185,7 +196,7 @@ export default function Records({kind,token,onUnauthorized}: {kind:Kind;token:st
       {error && <p className="error" role="alert">{error}</p>}
       {loading ? <p className="empty-state" role="status">Loading {kind.toLowerCase()}…</p> : data && <>
         {data.content.length===0 ? <p className="empty-state">No matching {kind.toLowerCase()} found.</p> : <div className="table-scroll"><table><thead><tr><th>{categoriesOnly?'Category':kind==='Suppliers'?'Company':'Name'}</th>{products&&<><th>SKU</th><th>Category</th><th className="numeric">Price</th><th className="numeric">Stock</th></>}{parties&&<><th>Email</th><th>Phone</th></>}{!categoriesOnly&&<th>Status</th>}<th>Actions</th></tr></thead><tbody>
-          {data.content.map(row=><tr key={row.id}><td><button className="link record-name" onClick={()=>{setDetail(row);setEditor(null);setActionError('')}}>{title(kind,row)}</button><small className="record-id">#{row.id}{kind==='Suppliers'&&row.contactPerson?' · '+row.contactPerson:''}</small></td>
+          {data.content.map(row=><tr key={row.id}><td><button className="link record-name" onClick={()=>{setDetail(row);setImageFile(null);setEditor(null);setActionError('')}}>{title(kind,row)}</button><small className="record-id">#{row.id}{kind==='Suppliers'&&row.contactPerson?' · '+row.contactPerson:''}</small></td>
           {products&&<><td>{row.sku}</td><td>{row.category?.name??'Uncategorized'}</td><td className="numeric">{currency.format(row.price??0)}</td><td className="numeric">{row.quantity}</td></>}
           {parties&&<><td>{row.email}</td><td>{row.phone??'—'}</td></>}
           {!categoriesOnly&&<td><span className={'status-tag '+statusClass(row,kind)}>{products?row.archived?'Archived':row.quantity===0?'Out of stock':row.lowStock?'Low stock':'In stock':row.active?'Active':'Inactive'}</span></td>}

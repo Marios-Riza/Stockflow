@@ -84,7 +84,7 @@ public class SecurityConfig {
                         .requestMatchers("/api/orders", "/api/orders/**", "/api/products", "/api/products/**",
                                 "/api/categories", "/api/categories/**", "/api/customers", "/api/customers/**",
                                 "/api/suppliers", "/api/suppliers/**", "/api/purchase-orders", "/api/purchase-orders/**",
-                                "/api/stock-movements", "/api/stock-movements/**").hasAnyRole("ADMIN", "MANAGER")
+                                "/api/stock-movements", "/api/stock-movements/**", "/api/reports", "/api/reports/**").hasAnyRole("ADMIN", "MANAGER")
                         .anyRequest().denyAll())
                 .exceptionHandling(e -> e
                         .authenticationEntryPoint((req,res,ex) -> error(res,401,"Authentication required"))

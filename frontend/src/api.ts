@@ -14,7 +14,7 @@ export interface Me { account: Account; customer: Profile | null }
 export class ApiError extends Error {
   constructor(public status: number, message: string) { super(message) }
 }
-export async function api<T>(path: string, options: { method?: string; body?: unknown; token?: string; signal?: AbortSignal } = {}): Promise<T> {
+export async function api<T>(path: string, options: { method?: string; body?: unknown; form?: FormData; token?: string; signal?: AbortSignal } = {}): Promise<T> {
   const headers = new Headers({ Accept: 'application/json' })
   if (options.body !== undefined) headers.set('Content-Type', 'application/json')
   if (options.token) headers.set('Authorization', 'Bearer ' + options.token)
@@ -22,7 +22,7 @@ export async function api<T>(path: string, options: { method?: string; body?: un
   try {
     response = await fetch('/api' + path, {
       method: options.method ?? 'GET', headers, signal: options.signal,
-      body: options.body === undefined ? undefined : JSON.stringify(options.body),
+      body: options.form ?? (options.body === undefined ? undefined : JSON.stringify(options.body)),
     })
   } catch (error) {
     if (error instanceof DOMException && error.name === 'AbortError') throw error
